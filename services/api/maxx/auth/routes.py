@@ -619,10 +619,12 @@ async def release_holds(runtime, user_id: str) -> None:
 
 def scrub_account_from_blocs(runtime, user_id: str) -> None:
     """Release open commitments and strip the account id from every Bloc it touched."""
-    touched = {b.id: b for b in runtime.store.list_for_user(user_id)}
-    # A negotiation may be charged to someone who never joined (the starter of the judge's tour).
-    touched.update({b.id: b for b in runtime.store.list() if b.charged_to == user_id})
-    for bloc in touched.values():
+    touched = set(runtime.store.ids_for_user(user_id))
+    for bloc in runtime.store.list():
+        # A negotiation may be charged to someone who never joined (the starter of the judge's
+        # tour).
+        if bloc.id not in touched and bloc.charged_to != user_id:
+            continue
         for _ in range(3):  # a concurrent save is retried against the fresh revision
             try:
                 if bloc.status == "OPEN":
@@ -644,8 +646,8 @@ def scrub_account_from_blocs(runtime, user_id: str) -> None:
 async def delete_account(body: DeleteAccount, user: FreshUser, runtime: RuntimeDep) -> Response:
     ratelimit.hit(f"delete:{user.id}", 5, 900)
     if any(
-        b.status == "NEGOTIATING" and any(m.user_id == user.id for m in b.members)
-        for b in runtime.store.list()
+        any(m.user_id == user.id for m in b.members)
+        for b in runtime.store.list_by_status(["NEGOTIATING"])
     ):
         raise HTTPException(409, "A negotiation you joined is running. Try again when it finishes.")
     reasons = privacy.blockers(user.id)
@@ -834,4 +836,6 @@ def export_my_data(user: FreshUser) -> Response:
 
 @me_router.get("/me/blocs", response_model=list[BlocView])
 def my_blocs(runtime: RuntimeDep, user: CurrentUser):
-    return [b.public(user.id) for b in runtime.store.list_for_user(user.id)]
+    # Written out one by one: a buyer in many large Blocs would otherwise hold them all in memory.
+    found = (b.public(user.id).model_dump_json() for b in runtime.store.list_for_user(user.id))
+    return Response("[" + ",".join(found) + "]", media_type="application/json")

@@ -12,6 +12,8 @@ git -C "$repo" archive HEAD services/api evals/fixtures.json | tar -x -C "$work"
 cd "$work/build"
 ln -s "$repo/node_modules" node_modules  # pywrangler looks for wrangler here
 export PATH="$repo/node_modules/.bin:$PATH" WRANGLER_SEND_METRICS=false
+uv run pywrangler sync
+"$repo/scripts/slim-api-packages.sh" .  # later steps keep the packages as they are
 case "$mode" in
   build) uv run pywrangler deploy --dry-run ;;
   receive) sed -i.bak 's/"workers_dev": false/"workers_dev": true/' wrangler.jsonc; uv run pywrangler deploy ;;

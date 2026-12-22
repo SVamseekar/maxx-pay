@@ -5,7 +5,7 @@ from="$1/services/api" to="$2"
 mkdir -p "$to/src/evals"
 cp "$from/worker/wrangler.jsonc" "$from/worker/pyproject.toml" "$to/"
 rm -rf "$to/src/maxx"
-cp "$from/worker/entry.py" "$to/src/"
+cp "$from/worker/entry.py" "$from/worker/node_crypto.py" "$to/src/"
 cp -R "$from/maxx" "$to/src/maxx"
 cp "$1/evals/fixtures.json" "$to/src/evals/"
 # Command-line tools that need Postgres, a shell or a checkout.

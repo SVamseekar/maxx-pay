@@ -165,7 +165,7 @@ def _receipt(payment: dict, titles: dict[str, str]) -> dict:
 @router.get("/receipts")
 def receipts(user: CurrentUser, runtime: RuntimeDep):
     store = runtime.store
-    titles = {b.id: b.title for b in store.list()}
+    titles = store.titles()
     return [_receipt(p, titles) for p in ledger.for_user(user.id) if service.placed(p)]
 
 

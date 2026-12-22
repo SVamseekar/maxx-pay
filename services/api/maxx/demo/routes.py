@@ -178,7 +178,7 @@ async def bulk_reset(runtime: RuntimeDep, x_demo_token: str = Header(default="")
     """Restore the shared demo Blocs before a scripted run, like an administrator's reset."""
     _bulk_allowed(x_demo_token)
     async with runtime.lock:
-        if any(b.status == "NEGOTIATING" for b in runtime.store.list()):
+        if runtime.store.negotiating():
             raise HTTPException(409, "Wait for active negotiations to finish first.")
         runtime.seed(reset=True)
         return {b.id: b.status for b in runtime.store.list() if b.id.startswith("demo-")}

@@ -615,7 +615,7 @@ async def publish_listing(body: ListingIn, user: CurrentUser, runtime: RuntimeDe
     ratelimit.hit(f"seller-listing:{user.id}", 20, 3600)
     own = any(
         m.user_id == user.id and m.status == "HELD"
-        for b in runtime.store.list_open()
+        for b in runtime.store.list_open(key)
         if b.product_key == key
         for m in b.members
     )
@@ -624,7 +624,7 @@ async def publish_listing(body: ListingIn, user: CurrentUser, runtime: RuntimeDe
     bloc = next(
         (
             b
-            for b in runtime.store.list_open()
+            for b in runtime.store.list_open(key)
             if b.product_key == key and (not b.closes_at or b.closes_at > int(time.time()))
         ),
         None,
@@ -668,7 +668,12 @@ def my_listings(user: CurrentUser, runtime: RuntimeDep):
         if not offer["listing"]:
             continue
         bloc = next(
-            (b for b in runtime.store.list_open() if b.product_key == offer["product_key"]), None
+            (
+                b
+                for b in runtime.store.list_open(offer["product_key"])
+                if b.product_key == offer["product_key"]
+            ),
+            None,
         )
         out.append(
             {

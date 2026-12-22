@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from collections.abc import Iterator, Sequence
 
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
@@ -112,12 +113,44 @@ class BlocStore:
             raise KeyError(id)
         return Bloc.model_validate_json(row[0])
 
-    def list(self) -> list[Bloc]:
+    # ---- whole Blocs, one at a time ---------------------------------------------------------
+    # One can be a megabyte, and their number only grows, so none of these returns a list: a loop
+    # holds one Bloc at a time.
+
+    def _docs(self, *conditions) -> Iterator[Bloc]:
         with self.engine.connect() as db:
-            return [
-                Bloc.model_validate_json(r[0])
-                for r in db.execute(select(self.table.c.document).order_by(self.table.c.id))
-            ]
+            ids = db.execute(select(self.table.c.id).where(*conditions).order_by(self.table.c.id))
+            ids = ids.scalars().all()
+        for id in ids:
+            try:
+                yield self.get(id)
+            except KeyError:  # removed since the ids were read
+                continue
+
+    def list(self) -> Iterator[Bloc]:
+        return self._docs()
+
+    def list_by_status(self, statuses: Sequence[str]) -> Iterator[Bloc]:
+        return self._docs(self.table.c.status.in_(statuses))
+
+    def list_open(self, product_key: str | None = None) -> Iterator[Bloc]:
+        t = self.table.c
+        # The column is cut at 300 characters; callers compare the Bloc's own key.
+        only = [] if product_key is None else [t.product_key == product_key[:300]]
+        return self._docs(t.status == "OPEN", *only)
+
+    def find_by_product(self, product_key: str) -> Bloc | None:
+        return next(self._docs(self.table.c.product_key == product_key), None)
+
+    def list_with_seller(self, code: str) -> Iterator[Bloc]:
+        return self._docs(self.table.c.seller_codes.like(f"%|{code}|%"))
+
+    def _of_user(self, user_id: str):
+        t = self.table.c
+        return (t.owner_id == user_id) | t.participants.like(f"%|{user_id}|%")
+
+    def list_for_user(self, user_id: str) -> Iterator[Bloc]:
+        return self._docs(self._of_user(user_id))
 
     # ---- cheap reads: never parse a document ------------------------------------------------
 
@@ -127,6 +160,22 @@ class BlocStore:
         with self.engine.connect() as db:
             row = db.execute(select(t.revision, t.generation, t.status).where(t.id == id)).first()
         return dict(row._mapping) if row else None
+
+    def titles(self) -> dict[str, str]:
+        with self.engine.connect() as db:
+            return {r[0]: r[1] for r in db.execute(select(self.table.c.id, self.table.c.title))}
+
+    def ids_for_user(self, user_id: str) -> Sequence[str]:
+        with self.engine.connect() as db:
+            return db.execute(select(self.table.c.id).where(self._of_user(user_id))).scalars().all()
+
+    def negotiating(self) -> bool:
+        t = self.table.c
+        with self.engine.connect() as db:
+            return (
+                db.execute(select(t.id).where(t.status == "NEGOTIATING").limit(1)).first()
+                is not None
+            )
 
     def generations(self) -> dict[str, int]:
         with self.engine.connect() as db:
@@ -163,30 +212,6 @@ class BlocStore:
             row["viewer_joined"] = bool(viewer_id and f"|{viewer_id}|" in row["participants"])
             del row["participants"], row["owner_id"]
         return rows
-
-    def _docs(self, *conditions) -> list[Bloc]:
-        with self.engine.connect() as db:
-            rows = db.execute(
-                select(self.table.c.document).where(*conditions).order_by(self.table.c.id)
-            )
-            return [Bloc.model_validate_json(r[0]) for r in rows]
-
-    def list_by_status(self, statuses: list[str]) -> list[Bloc]:
-        return self._docs(self.table.c.status.in_(statuses))
-
-    def list_open(self) -> list[Bloc]:
-        return self._docs(self.table.c.status == "OPEN")
-
-    def find_by_product(self, product_key: str) -> Bloc | None:
-        found = self._docs(self.table.c.product_key == product_key)
-        return found[0] if found else None
-
-    def list_with_seller(self, code: str) -> list[Bloc]:
-        return self._docs(self.table.c.seller_codes.like(f"%|{code}|%"))
-
-    def list_for_user(self, user_id: str) -> list[Bloc]:
-        t = self.table.c
-        return self._docs((t.owner_id == user_id) | t.participants.like(f"%|{user_id}|%"))
 
     def due_to_close(self, now: int) -> list[str]:
         t = self.table.c

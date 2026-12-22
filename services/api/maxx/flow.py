@@ -425,7 +425,7 @@ def finish(item, rows, owns, request_id, calls, warnings, started, move=None, mo
         key = matched.candidates[0].product_key
         candidates = [
             b
-            for b in storage.get_store().list()
+            for b in storage.get_store().list_open(key)
             if b.product_key == key
             and b.status == "OPEN"
             and b.closes_at > int(time.time())

@@ -410,7 +410,7 @@ async def _create_bloc(body, runtime, matcher, user):
             raise HTTPException(409, "Confirm an eligible exact model and variant.")
         key, title = candidate.product_key, candidate.title
         runtime.store.record_demand(key, candidate.confidence, body.confirmed_variant, result.mode)
-        for existing in runtime.store.list():
+        for existing in runtime.store.list_open(key):
             if (
                 existing.product_key == key
                 and existing.status == "OPEN"
@@ -437,22 +437,22 @@ class ViewCache:
     """Serialised Bloc views, keyed by revision, so a room that many people watch is built once.
 
     A Bloc only changes when its revision changes. Most visitors are not members, so they all get
-    the same bytes; members get the same data with their own rows marked "me".
+    the same bytes; members get the same data with their own rows marked "me". Only a Bloc's
+    newest revision is kept, and no more than `size` bytes in all.
     """
 
-    def __init__(self, size: int = 64):
+    def __init__(self, size: int = 4_000_000):
         self.size, self.items, self.lock = size, {}, Lock()
 
     def get(self, store, id: str, meta: dict, viewer: str | None) -> bytes:
-        key = (id, meta["generation"], meta["revision"])
+        version = (meta["generation"], meta["revision"])
         with self.lock:
-            entry = self.items.get(key)
-        if entry is None:
+            entry = self.items.get(id)
+        if entry is None or entry["version"] != version:
             bloc = store.get(id)
-            base = bloc.public_base()
             entry = {
-                "base": base,
-                "json": json.dumps(base).encode(),
+                "version": version,
+                "json": json.dumps(bloc.public_base()).encode(),
                 "owner": bloc.owner_id,
                 "positions": {
                     u: bloc.viewer_positions(u)
@@ -461,18 +461,18 @@ class ViewCache:
                 },
             }
             with self.lock:
-                self.items[key] = entry
-                while len(self.items) > self.size:
+                self.items.pop(id, None)
+                self.items[id] = entry
+                while sum(len(e["json"]) for e in self.items.values()) > self.size:
                     self.items.pop(next(iter(self.items)))
         positions = entry["positions"].get(viewer, []) if viewer else []
         owner = bool(viewer and entry["owner"] == viewer)
         if not positions and not owner:
             return entry["json"]
-        value = dict(entry["base"])
-        members = list(value["members"])
+        value = json.loads(entry["json"])
         for i in positions:
-            members[i] = {**members[i], "user_id": "me"}
-        value["members"], value["viewer_is_owner"] = members, owner
+            value["members"][i]["user_id"] = "me"
+        value["viewer_is_owner"] = owner
         return json.dumps(value).encode()
 
 
@@ -572,7 +572,7 @@ def bloc_again(id: str, runtime: RuntimeDep, user: CurrentUser):
         item = catalogue.BY_TITLE.get(b.title)
         return {"bloc_id": lab_copy(runtime, user.id, b.scenario, item.id if item else None)}
     now = int(time.time())
-    for existing in runtime.store.list():
+    for existing in runtime.store.list_open(b.product_key):
         if (
             existing.id != b.id
             and existing.product_key == b.product_key
@@ -633,7 +633,7 @@ async def reset_demo(runtime: RuntimeDep, user: CurrentUser):
     if settings.admin_emails.strip() and not is_admin(user):
         raise HTTPException(403, "Only an administrator can reset the shared demo Blocs.")
     async with runtime.lock:
-        if any(b.status == "NEGOTIATING" for b in runtime.store.list()):
+        if runtime.store.negotiating():
             raise HTTPException(
                 409, "Wait for active negotiations to finish before resetting demo Blocs."
             )

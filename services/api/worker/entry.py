@@ -17,11 +17,11 @@ from urllib.parse import urlsplit
 import anyio.to_thread
 
 # Imported before the first request, so they are part of the snapshot taken at deploy time and a
-# cold start does not load them again. Maxx itself cannot be: `cryptography` asks for random bytes
-# when it loads, which Workers allow only inside a request, and its settings are not known yet.
+# cold start does not load them again. Maxx itself cannot be: its settings are not known yet.
 import fastapi  # noqa: F401
 import httpx2  # noqa: F401
 import js
+import node_crypto
 import PIL.Image  # noqa: F401
 import pydantic_settings  # noqa: F401
 import pyodide_js
@@ -34,6 +34,7 @@ BUSY_SECONDS, QUIET_SECONDS = 1, 3
 STATE = "CREATE TABLE IF NOT EXISTS worker_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
 
 log = logging.getLogger("maxx.worker")
+node_crypto.install()  # before anything asks for `cryptography`
 
 
 # --- what Python on Workers does not have ---------------------------------------------------------
@@ -56,13 +57,11 @@ def _scrypt(password: bytes, salt: bytes, n: int, r: int, p: int, length: int) -
     """node:crypto's scrypt: the same result as hashlib's, without 32 MB of Python's memory."""
     options = js.Object.new()
     options.N, options.r, options.p, options.maxmem = n, r, p, 64 * 1024 * 1024
-    digest = import_from_javascript("node:crypto").scryptSync.bind(
-        None, to_js(password), to_js(salt), length, options
+    return node_crypto.bytes_from(
+        import_from_javascript("node:crypto").scryptSync.bind(
+            None, to_js(password), to_js(salt), length, options
+        )
     )
-    # Python cannot take a Node Buffer, so the digest is made inside an array and read back as the
-    # plain Uint8Array built from it.
-    made = getattr(js.Array, "from")(js.Array.of(0), digest)
-    return js.Reflect.construct(js.Uint8Array, made).to_bytes()
 
 
 class _Socket:

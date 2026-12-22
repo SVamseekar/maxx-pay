@@ -284,7 +284,7 @@ async def _fail_listing_bloc(runtime, product_key: str, reason: str) -> int:
 
     ended = 0
     async with runtime.lock:
-        for bloc in runtime.store.list_open():
+        for bloc in runtime.store.list_open(product_key):
             if bloc.product_key == product_key and bloc.origin == "listing":
                 terminal_failure(bloc, reason)
                 runtime.store.save(bloc)
