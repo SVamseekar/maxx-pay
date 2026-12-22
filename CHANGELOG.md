@@ -4,13 +4,16 @@ What changed in Maxx and when, newest first. Each chapter links to its commits; 
 its original date. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Chapters are
 named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-submission`.
 
-## 22 December 2026: one repository
+## 22 December 2026: one repository, hosted on Cloudflare
 
 ### Added
 
 - `maxx.copy_database` copies every table to another Postgres and compares each one.
-- The web app builds for Cloudflare Workers and is set up for https://maxx.msvai.space. Next.js is
-  now 16.5.3, which the adapter needs.
+- https://maxx.msvai.space runs entirely on Cloudflare's free plan: the web app, the API, its
+  background work and its database, in two Durable Objects. Its data was moved over from Postgres
+  and compared table by table. Next.js is now 16.5.3, which the adapter needs. See
+  [deployment](docs/deployment.md#everything-on-cloudflare).
+- The whole API test suite also runs on the Durable Object database driver.
 
 ### Fixed
 
@@ -20,6 +23,9 @@ named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-
   idle traffic fell from about 215 MB to 4 MB an hour, and from 1.8 GB to 4 MB while settling.
 - With nobody on the site and nothing unfinished, the worker stops querying the database, so it can
   sleep; crawlers no longer wake the API.
+- A scan, the receipts page and closing an account read every Bloc ever made into memory at once, and
+  a watched negotiation kept up to 64 copies of its room. Blocs are now read one at a time.
+- Email over STARTTLS now checks the mail server's certificate.
 - A settlement that cannot finish is retried every 30 seconds, not every second.
 - `maxx-app`, the repository Maxx started in, is merged into this one. Its commits were already in
   this history; its simulator hosting setup is kept as `deploy/render.simulator.yaml`.

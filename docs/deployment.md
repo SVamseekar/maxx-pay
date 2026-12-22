@@ -1,6 +1,10 @@
 # Deployment
 
-The public demo at **https://pay.souravamseekar.com** runs entirely on free plans, as its own
+**https://maxx.msvai.space** runs entirely on
+Cloudflare's free plan: see [Everything on Cloudflare](#everything-on-cloudflare). The PayPal
+hackathon entry keeps the older stack described first.
+
+The PayPal entry's demo at **https://pay.souravamseekar.com** runs entirely on free plans, as its own
 stack (Vercel project `maxx-pay`, Render service `maxx-pay-api` in its own workspace, Neon
 project `maxx-pay`), separate from the Nebius × NVIDIA entry's demo:
 
@@ -104,43 +108,80 @@ uv run --locked python -m maxx.copy_database   # reads SOURCE_ and TARGET_DATABA
 The old database is only read. Every table is compared after the copy, and nothing is kept unless
 all of them match.
 
-## Web on Cloudflare Workers
+## Everything on Cloudflare
 
-The web app also builds for Cloudflare Workers with the OpenNext adapter, at
-https://maxx.msvai.space. The API stays on Render and the database on Neon.
+https://maxx.msvai.space uses no other host. Payments there are the labelled simulator.
 
-- Settings: [`apps/web/wrangler.jsonc`](../apps/web/wrangler.jsonc). Deploy the committed code with
-  `scripts/deploy-web-cloudflare.sh`; `scripts/deploy-web-cloudflare.sh build` stops before upload.
-  It builds from a clean export because the build bundles any `.env` file it finds.
-- Set the shared secret once: `npx wrangler secret put PROXY_CLIENT_IP_SECRET --name maxx`, with the
-  same value as on Render. Without it every visitor shares one allowance.
-- It uses the `maxx-api` Render service and the `maxx` Neon database, with labelled simulator money.
-  The service must build from this repository and set `PUBLIC_BASE_URL=https://maxx.msvai.space` and
-  `EXTRA_ALLOWED_ORIGINS=https://maxx.souravamseekar.com`. Until then the API refuses sign-in and
-  joins from the new address. Keep its `SECRET_KEY`: stored addresses and authenticator secrets are
-  encrypted with it. Passkeys belong to one domain, so people must register them again; any social
-  sign-in provider needs the new callback address too.
-- PayPal's sandbox can be turned on there later: the `PAYPAL_*` settings on Render, with
-  `PAYPAL_MODE=sandbox` on both Render and in `wrangler.jsonc`.
-- Cloudflare's free plan allows 10 ms of CPU per request. On 22 December 2026 pages used more than
-  that (median 23 ms in 18 logged requests) and all 240 test requests still succeeded. If Error 1102
-  appears, the Workers Paid plan removes the limit.
-- The adapter's support for `proxy.ts` is experimental: re-check sign-in redirects and the
-  Content-Security-Policy after upgrading it.
+| Part | Where |
+|---|---|
+| Web | Worker `maxx`: [`apps/web/worker.js`](../apps/web/worker.js) hands each request to a Durable Object that runs Next.js, because the free plan gives a Worker 10 ms of CPU and a Durable Object 30 s. |
+| API, background work and database | Worker `maxx-api`: one Durable Object, [`services/api/worker/entry.py`](../services/api/worker/entry.py), runs FastAPI in Python and keeps the data in its own SQLite storage. It has no public address; only the web Worker's binding reaches it. |
+| Email | Brevo over a TCP socket, port 2525 with STARTTLS. |
 
-## Two hosted setups, one codebase
+**Deploying.** Commit first: both scripts build from a clean export of `HEAD`.
+
+```bash
+npm ci
+scripts/deploy-api-cloudflare.sh    # `build` stops before the upload
+scripts/deploy-web-cloudflare.sh
+```
+
+Settings are in the two `wrangler.jsonc` files. Secrets are set with `npx wrangler secret put NAME
+--name maxx-api`; the file lists them. `PROXY_CLIENT_IP_SECRET` must be the same on both Workers.
+Keep `SECRET_KEY` with its data: stored addresses and authenticator secrets are encrypted with it.
+New tables, columns and indexes are added when the object starts (`durable_sqlite.add_missing`); any
+other schema change must be written by hand, as Alembic runs only on Postgres.
+
+**When nobody is here** the object finishes its work, sets one alarm for the next closing time (six
+hours at most) and sleeps. The next visitor starts it in about three or four seconds.
+
+**Limits that shape the code** (free plan, December 2026):
+
+- **128 MB of memory for everything.** Past it the object restarts and a running negotiation ends
+  with every hold released. So whole Blocs are read one at a time, the view cache is bounded, large
+  screenshots are shrunk in the browser, and heavy libraries load only when used. Every compiled
+  library is held several times over, so `scripts/slim-api-packages.sh` removes the unused ones and
+  [`node_crypto.py`](../services/api/worker/node_crypto.py) answers for `cryptography`. Watch
+  `npx wrangler tail maxx-api` for "Python's memory is now … MB": 74 is normal, 107 is too much.
+- **50 outgoing requests per event.** Each pass of the background worker is an alarm of its own.
+- **100,000 rows written a day.** A 600-buyer negotiation writes about 2,800.
+- **SQL without BEGIN or SAVEPOINT.** [`durable_sqlite.py`](../services/api/maxx/durable_sqlite.py)
+  undoes a failed transaction itself, which is sound only while no transaction awaits;
+  `tests/test_durable_sqlite.py` checks that. `MAXX_TEST_DATABASE=durable uv run pytest` runs the
+  whole suite on this driver.
+- **No public webhook address.** PayPal's sandbox, Stripe Identity and EasyPost send webhooks, so
+  the web Worker needs a route for them before any of those is turned on here.
+
+Passkeys belong to one domain, so people who registered one on an older address must register again.
+The adapter's support for `proxy.ts` is experimental: re-check sign-in redirects and the
+Content-Security-Policy after upgrading it.
+
+### Moving the data
+
+`maxx.transfer` copies a Postgres database into the object and compares every table by count and
+hash. It refuses to write over existing accounts, and only reads the source.
+
+1. `npx wrangler secret put IMPORT_TOKEN --name maxx-api` with 32 or more random characters.
+2. `scripts/deploy-api-cloudflare.sh receive` gives the Worker a public address, where only
+   `/import` answers and only with the token.
+3. Run the transfer as described at the top of
+   [`transfer.py`](../services/api/maxx/transfer.py).
+4. Delete the secret and deploy normally, which removes the address.
+
+## Hosted setups, one codebase
 
 The first version of Maxx lived in a separate repository, `maxx-app`. Its whole history is part of
-this repository (up to `89495fe`), and both setups now build from the same code:
+this repository (up to `89495fe`), and every setup now builds from the same code:
 
 | Setup | Settings | Money | Seller tour |
 |---|---|---|---|
 | https://pay.souravamseekar.com | [`render.yaml`](../render.yaml) | PayPal sandbox | Off |
-| https://maxx.souravamseekar.com | [`deploy/render.simulator.yaml`](../deploy/render.simulator.yaml) | Labelled simulator (`PAYPAL_MODE=simulator`) | On (`DEMO_TOOLS=true`) |
+| https://maxx.msvai.space | the two `wrangler.jsonc` files | Labelled simulator | On |
+| https://maxx.souravamseekar.com (older copy) | [`deploy/render.simulator.yaml`](../deploy/render.simulator.yaml) | Labelled simulator (`PAYPAL_MODE=simulator`) | On (`DEMO_TOOLS=true`) |
 
-Each keeps its own Vercel project, Render service and database. Set `PAYPAL_MODE` to the same value
-on Vercel and Render. The simulator site still runs the last `maxx-app` version until it is
-redeployed from here; that redeploy also applies the newer migrations and the 8% fee.
+Each keeps its own database. `PAYPAL_MODE` must be the same for the web app and the API of a setup.
+The older copy still runs the last `maxx-app` version; its data was copied to maxx.msvai.space on
+22 December 2026.
 
 ## Docker
 

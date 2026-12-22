@@ -134,7 +134,8 @@ A live scan also searches the web with Tavily; code, not the model, decides whic
 - **AI:** NVIDIA Nemotron and Qwen models on Nebius Token Factory; Tavily for web search.
 - **App:** Next.js 16.3, React 19.3, TypeScript 5.9, Tailwind 4.3; Python 3.12, FastAPI 0.142,
   Pydantic 2.13, SQLAlchemy 2.0, Alembic; Postgres 17.
-- **Hosting:** Cloudflare Workers, Vercel, Render and Neon free plans; email through Brevo.
+- **Hosting:** free plans only. https://maxx.msvai.space runs on Cloudflare Workers and Durable
+  Objects; the PayPal entry's demo on Vercel, Render and Neon. Email through Brevo.
 
 ## What's in it
 
@@ -163,7 +164,8 @@ deploy/          Dockerfiles and a production-like Compose file
 render.yaml      the hosted API's settings (PayPal sandbox); deploy/render.simulator.yaml is the simulator setup
 ```
 
-Postgres holds everything durable through one `DATABASE_URL`: Blocs, jobs, an append-only event
+Postgres (or, on Cloudflare, a Durable Object's SQLite) holds everything durable through one
+`DATABASE_URL`: Blocs, jobs, an append-only event
 journal, a hash-chained money ledger, the price cache and model-call metadata. Screenshots are
 processed in memory and never stored. The browser never talks to the API or PayPal's servers
 directly except for PayPal's own approval popup.
