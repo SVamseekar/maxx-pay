@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -87,7 +88,10 @@ async def coded_error(request: Request, exc: CodedError) -> JSONResponse:
 
 @app.exception_handler(SQLAlchemyError)
 async def database_unavailable(request: Request, exc: SQLAlchemyError) -> JSONResponse:
-    # Connection errors may contain credentials; never expose them to clients.
+    # Connection errors may contain credentials; never expose them to clients or, for a database
+    # with an address, to the log. A Durable Object's storage has none, so its reason is logged.
+    reason = str(getattr(exc, "orig", ""))[:300] if engine.dialect.driver == "durable" else ""
+    logging.getLogger(__name__).error("Database error %s %s", type(exc).__name__, reason)
     return JSONResponse(
         status_code=503,
         content={"status": "unavailable", "service": "maxx-api", "database": "unavailable"},

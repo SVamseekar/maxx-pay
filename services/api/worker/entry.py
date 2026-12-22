@@ -24,6 +24,7 @@ import httpx2  # noqa: F401
 import js
 import PIL.Image  # noqa: F401
 import pydantic_settings  # noqa: F401
+import pyodide_js
 import sqlalchemy.dialects.postgresql  # noqa: F401
 import sqlalchemy.dialects.sqlite  # noqa: F401
 from pyodide.ffi import JsException, jsnull, to_js
@@ -226,12 +227,21 @@ class Api(DurableObject):
     def __init__(self, ctx, env):
         super().__init__(ctx, env)
         self.maxx = None
+        self.memory = 0
         self.due = 0.0  # when the next alarm is set for
 
     def load(self) -> Maxx:
         if self.maxx is None:
             self.maxx = Maxx(self.ctx.storage)
         return self.maxx
+
+    def note_memory(self) -> None:
+        """Log when Python's memory grows: it never shrinks, and past 128 MB in all the object is
+        restarted."""
+        size = pyodide_js._module.HEAP8.length >> 20
+        if size > self.memory:
+            self.memory = size
+            log.warning("Python's memory is now %d MB.", size)
 
     async def wake_in(self, seconds: float) -> None:
         self.due = time.time() + seconds
@@ -247,7 +257,10 @@ class Api(DurableObject):
         async def app(scope, receive, send):
             await maxx.serve(maxx.with_host(scope, request.url), receive, send)
 
-        return await asgi.fetch(app, request, self.env)
+        try:
+            return await asgi.fetch(app, request, self.env)
+        finally:
+            self.note_memory()
 
     async def receive(self, request):
         """Takes data from maxx.transfer, only while the Worker has an IMPORT_TOKEN secret."""
@@ -270,6 +283,7 @@ class Api(DurableObject):
         """One pass of the background worker. Each pass is an event of its own, so it has its own
         allowance of outgoing requests; with nothing to do the object sleeps and costs nothing."""
         self.due = 0.0
+        self.note_memory()
         alone = self.maxx is None
         maxx = self.load()
         if alone:
