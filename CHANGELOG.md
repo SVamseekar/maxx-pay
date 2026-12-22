@@ -4,6 +4,13 @@ What changed in Maxx and when, newest first. Each chapter links to its commits; 
 its original date. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Chapters are
 named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-submission`.
 
+## 22 December 2026: one repository
+
+### Added
+
+- `maxx-app`, the repository Maxx started in, is merged into this one. Its commits were already in
+  this history; its simulator hosting setup is kept as `deploy/render.simulator.yaml`.
+
 ## 8 to 12 November 2026: PayPal AI Hackathon entry ([`paypal-submission`](https://github.com/SVamseekar/maxx-pay/releases/tag/paypal-submission))
 
 [All changes since the Nebius submission](https://github.com/SVamseekar/maxx-pay/compare/89495fe...main)

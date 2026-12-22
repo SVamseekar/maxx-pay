@@ -160,7 +160,7 @@ apps/web/        Next.js 16: pages, and a server-side proxy to the API (streams 
 services/api/    FastAPI: scan, price search, Blocs, auction engine, agents, money, marketplace
 evals/           fixture and live evaluation scripts and their results
 deploy/          Dockerfiles and a production-like Compose file
-render.yaml      the hosted API's settings
+render.yaml      the hosted API's settings (PayPal sandbox); deploy/render.simulator.yaml is the simulator setup
 ```
 
 Postgres holds everything durable through one `DATABASE_URL`: Blocs, jobs, an append-only event

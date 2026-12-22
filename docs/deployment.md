@@ -75,6 +75,20 @@ On Vercel set `API_BASE_URL` (the Render URL), `PUBLIC_BASE_URL`, `PAYPAL_MODE` 
    test buyer, and confirm the room streams rounds, the hold is captured, and after delivery the
    payout reaches SUCCESS (see [verification](verification.md)).
 
+## Two hosted setups, one codebase
+
+The first version of Maxx lived in a separate repository, `maxx-app`. Its whole history is part of
+this repository (up to `89495fe`), and both setups now build from the same code:
+
+| Setup | Settings | Money | Seller tour |
+|---|---|---|---|
+| https://pay.souravamseekar.com | [`render.yaml`](../render.yaml) | PayPal sandbox | Off |
+| https://maxx.souravamseekar.com | [`deploy/render.simulator.yaml`](../deploy/render.simulator.yaml) | Labelled simulator (`PAYPAL_MODE=simulator`) | On (`DEMO_TOOLS=true`) |
+
+Each keeps its own Vercel project, Render service and database. Set `PAYPAL_MODE` to the same value
+on Vercel and Render. The simulator site still runs the last `maxx-app` version until it is
+redeployed from here; that redeploy also applies the newer migrations and the 8% fee.
+
 ## Docker
 
 `deploy/compose.yaml` runs Postgres, the API and the web app locally with the same Dockerfiles.
