@@ -11,7 +11,7 @@ from maxx.auth.deps import OptionalUser, client_ip, same_origin
 from maxx.config import settings
 from maxx.flow import run_scan
 from maxx.providers import BudgetExceeded, ProviderError
-from maxx.scan import MAX_UPLOAD, Item, ScanError, ScanResult, validate_image
+from maxx.scan import Item, ScanError, ScanResult, max_upload, validate_image
 
 router = APIRouter(dependencies=[Depends(same_origin)])
 
@@ -39,11 +39,11 @@ async def scan(
         data = bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
-            if len(data) > MAX_UPLOAD:
+            if len(data) > max_upload():
                 return JSONResponse(
                     {
                         "code": "upload_too_large",
-                        "message": "Choose an image up to 8 MB.",
+                        "message": f"Choose an image up to {settings.scan_max_upload_mb} MB.",
                         "request_id": request_id,
                     },
                     status_code=413,
@@ -75,7 +75,7 @@ async def scan(
                 "code": "invalid_upload",
                 "message": (
                     "Check the image type, size and product details. Use PNG, JPG or WebP"
-                    " up to 8 MB and 16 megapixels."
+                    f" up to {settings.scan_max_upload_mb} MB and 16 megapixels."
                 ),
                 "request_id": request_id,
             },

@@ -9,6 +9,7 @@ import type { ScanResult } from "../scan-types";
 import Verdict from "../components/verdict";
 import { AppFooter, Badge, ErrorNotice, SellerWhy, Working } from "../components/ui";
 import { useServerReady } from "../components/server-wake";
+import { shrinkScreenshot } from "../lib/shrink-image";
 
 export default function Home() {
   const { reduced } = useMotionPreferences();
@@ -60,7 +61,8 @@ export default function Home() {
     const query = new URLSearchParams({ owns_similar: String(owns) });
     if (edit) { query.set("title", title); query.set("price", price); query.set("merchant", merchant); }
     try {
-      const response = await fetch(`/api/scan?${query}`, { method: "POST", headers: { "Content-Type": file.type }, body: file, signal: AbortSignal.timeout(110000) });
+      const upload = await shrinkScreenshot(file);
+      const response = await fetch(`/api/scan?${query}`, { method: "POST", headers: { "Content-Type": upload.type }, body: upload, signal: AbortSignal.timeout(110000) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? "Scan failed. Try again.");
       const verdict = data as ScanResult;

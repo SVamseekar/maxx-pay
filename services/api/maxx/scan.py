@@ -12,7 +12,6 @@ from maxx.config import settings
 from maxx.guardrails import Plain
 from maxx.price_search import official_store
 
-MAX_UPLOAD = 8 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 16_000_000
 
 
@@ -116,9 +115,13 @@ class ScanResult(Contract):
     offers_seal: str | None = None
 
 
+def max_upload() -> int:
+    return settings.scan_max_upload_mb * 1024 * 1024
+
+
 def validate_image(data: bytes, mime: str) -> str:
-    if not data or len(data) > MAX_UPLOAD:
-        raise ValueError("Choose a non-empty screenshot up to 8 MB.")
+    if not data or len(data) > max_upload():
+        raise ValueError(f"Choose a non-empty screenshot up to {settings.scan_max_upload_mb} MB.")
     formats = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
     if mime not in formats.values():
         raise ValueError("Use PNG, JPG or WebP.")

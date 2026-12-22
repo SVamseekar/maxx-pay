@@ -75,6 +75,7 @@ def count(key: str, window_seconds: int) -> int:
 # A Cloudflare Durable Object is evicted soon after its last visitor, which would hand anyone who
 # waits a minute a fresh set of attempts. worker/entry.py stores these before it rests.
 LONGEST_WINDOW = 3600
+EXPORTED_KEYS = 2000
 
 
 def export() -> dict[str, list[float]]:
@@ -84,7 +85,11 @@ def export() -> dict[str, list[float]]:
         ages = {key: [now - at for at in window] for key, window in _hits.items()}
     recent = {key: [wall - age for age in old if age < LONGEST_WINDOW] for key, old in ages.items()}
     # "api:" counts requests a minute; it has expired by the time anything rests.
-    return {k: times for k, times in recent.items() if times and not k.startswith("api:")}
+    kept = [(k, v) for k, v in recent.items() if v and not k.startswith("api:")]
+    # Someone trying many names can fill the limiter with keys of one attempt each. The keys closest
+    # to their limits are the ones worth keeping.
+    kept.sort(key=lambda entry: -len(entry[1]))
+    return dict(kept[:EXPORTED_KEYS])
 
 
 def restore(attempts: dict[str, list[float]]) -> None:

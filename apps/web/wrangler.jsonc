@@ -25,6 +25,7 @@
     "API_BASE_URL": "https://maxx-api",
     "PUBLIC_BASE_URL": "https://maxx.msvai.space",
     "PAYPAL_MODE": "simulator",
+    "SCAN_MAX_UPLOAD_MB": "3",
     // Take the visitor's address from CF-Connecting-IP, which Cloudflare sets itself.
     "WEB_HOST": "cloudflare"
   }

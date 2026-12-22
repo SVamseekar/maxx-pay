@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # Decoding a screenshot takes four bytes a pixel. Above this many it is only checked for damage,
     # not decoded; a host with little memory sets it lower.
     scan_decode_pixels: int = Field(default=16_000_000, ge=0, le=16_000_000)
+    scan_max_upload_mb: int = Field(default=8, ge=1, le=8)
     match_mode: str = "fixture"
     model_embed: str = "Qwen/Qwen3-Embedding-8B"
     scan_mode: str = "live"

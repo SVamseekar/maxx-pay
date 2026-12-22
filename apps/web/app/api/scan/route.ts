@@ -3,9 +3,10 @@ import { apiFetch, forwardHeaders, relayJson } from "../../lib/upstream";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const max = 8 * 1024 * 1024;
+  const megabytes = Number(process.env.SCAN_MAX_UPLOAD_MB ?? 8);
+  const max = megabytes * 1024 * 1024;
   if (Number(request.headers.get("content-length")) > max) {
-    return NextResponse.json({ message: "Choose an image up to 8 MB." }, { status: 413 });
+    return NextResponse.json({ message: `Choose an image up to ${megabytes} MB.` }, { status: 413 });
   }
   try {
     const reader = request.body?.getReader();
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
       length += value.byteLength;
       if (length > max) {
         await reader.cancel();
-        return NextResponse.json({ message: "Choose an image up to 8 MB." }, { status: 413 });
+        return NextResponse.json({ message: `Choose an image up to ${megabytes} MB.` }, { status: 413 });
       }
       chunks.push(value);
     }

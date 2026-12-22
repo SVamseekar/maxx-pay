@@ -8,8 +8,10 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import anyio.to_thread
 
@@ -23,7 +25,7 @@ import PIL.Image  # noqa: F401
 import pydantic_settings  # noqa: F401
 import sqlalchemy.dialects.postgresql  # noqa: F401
 import sqlalchemy.dialects.sqlite  # noqa: F401
-from pyodide.ffi import jsnull, to_js
+from pyodide.ffi import JsException, jsnull, to_js
 from workers import DurableObject, Response, WorkerEntrypoint, asgi, import_from_javascript
 
 NAME = "maxx"  # the one object; the web Worker asks for the same name
@@ -74,29 +76,69 @@ class _Socket:
         self.socket = socket
         self.reader, self.writer = socket.readable.getReader(), socket.writable.getWriter()
 
+    async def _step(self, promise):
+        """A runtime failure becomes an OSError, like any other mail failure: sign-in mail hides
+        those, so that the answer never shows whether an address has an account."""
+        try:
+            return await asyncio.wait_for(promise, self.TIMEOUT)
+        except JsException as exc:
+            raise OSError("The connection failed.") from exc
+
     async def read(self) -> bytes:
-        chunk = await asyncio.wait_for(self.reader.read(), self.TIMEOUT)
+        chunk = await self._step(self.reader.read())
         return b"" if chunk.done else chunk.value.to_bytes()
 
     async def write(self, data: bytes) -> None:
-        await asyncio.wait_for(self.writer.write(to_js(data)), self.TIMEOUT)
+        await self._step(self.writer.write(to_js(data)))
 
     async def start_tls(self) -> None:
-        self.reader.releaseLock()
-        self.writer.releaseLock()
-        self._hold(self.socket.startTls())
+        try:
+            self.reader.releaseLock()
+            self.writer.releaseLock()
+            self._hold(self.socket.startTls())
+        except JsException as exc:
+            raise OSError("The connection could not be encrypted.") from exc
 
     async def close(self) -> None:
         try:
             await asyncio.wait_for(self.socket.close(), self.TIMEOUT)
-        except Exception:  # noqa: BLE001 - the message is already accepted or already refused
-            log.debug("Closing the mail connection failed.")
+        except Exception:  # noqa: BLE001 - what was asked is already done or refused
+            log.debug("Closing a connection failed.")
 
 
-async def _connect(host: str, port: int) -> _Socket:
+async def _connect(host: str, port: int, security: str = "starttls") -> _Socket:
     options = js.Object.new()
-    options.secureTransport = "starttls"
-    return _Socket(import_from_javascript("cloudflare:sockets").connect(f"{host}:{port}", options))
+    options.secureTransport = security
+    try:
+        sockets = import_from_javascript("cloudflare:sockets")
+        return _Socket(sockets.connect(f"{host}:{port}", options))
+    except JsException as exc:
+        raise OSError(f"{host} could not be reached.") from exc
+
+
+async def _redirected(url: str) -> str:
+    """Where OFAC keeps the file `url` names: its server only ever answers with an address."""
+    parts = urlsplit(url)
+    socket = await _connect(parts.hostname, 443, "on")
+    try:
+        lines = (
+            f"GET {parts.path} HTTP/1.1",
+            f"Host: {parts.hostname}",
+            "User-Agent: maxx",
+            "Accept: */*",
+            "Connection: close",
+        )
+        ask = "\r\n".join(lines) + "\r\n\r\n"
+        await socket.write(ask.encode())
+        answer = b""
+        while b"\r\n\r\n" not in answer and len(answer) < 16384 and (more := await socket.read()):
+            answer += more
+    finally:
+        await socket.close()
+    found = re.search(rb"(?im)^location:\s*(https://[a-z0-9.-]+\.amazonaws\.com/\S+)", answer)
+    if not found:
+        raise OSError(f"{parts.hostname} gave no address for the file.")
+    return found.group(1).decode()
 
 
 # --- the object -----------------------------------------------------------------------------------
@@ -143,13 +185,18 @@ class Maxx:
 
         security.scrypt = _scrypt
         mail.send_smtp = smtp.sender(_connect)
+        from maxx.compliance import sanctions
+
+        sanctions.file_address = _redirected
         from maxx import idle, main
         from maxx.negotiate.routes import get_runtime
 
         self.app, self.idle, self.limits = main.app, idle, ratelimit
         self.runtime, self.rest = get_runtime(), idle.Rest()
         self.run(STATE, ())
-        for (stored,) in self.run("SELECT value FROM worker_state WHERE key = 'attempts'", ())[1]:
+        for (stored,) in self.run("SELECT value FROM worker_state WHERE key LIKE 'attempts%'", ())[
+            1
+        ]:
             ratelimit.restore(json.loads(stored))
 
     async def serve(self, scope, receive, send):
@@ -159,10 +206,13 @@ class Maxx:
             await self.app(scope, receive, send)
 
     def save_attempts(self) -> None:
-        stored = json.dumps(self.limits.export())
-        self.run(
-            "INSERT OR REPLACE INTO worker_state (key, value) VALUES ('attempts', ?)", [stored]
-        )
+        attempts = list(self.limits.export().items())
+        self.run("DELETE FROM worker_state WHERE key LIKE 'attempts%'", ())
+        for at in range(0, len(attempts), 200):  # a stored value may not pass 2 MB
+            self.run(
+                "INSERT INTO worker_state (key, value) VALUES (?, ?)",
+                [f"attempts-{at}", json.dumps(dict(attempts[at : at + 200]))],
+            )
 
 
 class Api(DurableObject):
@@ -196,8 +246,8 @@ class Api(DurableObject):
             maxx.idle.started_by_a_timer()
         wait = await maxx.idle.work(maxx.runtime, maxx.rest)
         if maxx.rest.until:
-            maxx.save_attempts()
             await self.wake_in(max(1.0, maxx.rest.until - time.time()))
+            maxx.save_attempts()
         elif not self.due:
             await self.wake_in(BUSY_SECONDS if maxx.runtime.tasks else max(wait, QUIET_SECONDS))
 

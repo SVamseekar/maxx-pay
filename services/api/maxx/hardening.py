@@ -28,7 +28,7 @@ from fastapi import HTTPException
 from maxx import idle
 from maxx.auth import ratelimit
 from maxx.config import settings
-from maxx.scan import MAX_UPLOAD
+from maxx.scan import max_upload
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # The provider (Apple) posts this one from its own site; the relay does nothing but forward.
@@ -100,7 +100,7 @@ def allowed_content_types(path: str) -> tuple[str, ...]:
 
 def body_limit(path: str) -> int:
     if path == "/scan":
-        return MAX_UPLOAD + 4096
+        return max_upload() + 4096
     if path in {"/webhooks/tracking", "/webhooks/identity"}:
         return 256 * 1024  # provider events carry a whole tracker or session
     return settings.max_body_bytes

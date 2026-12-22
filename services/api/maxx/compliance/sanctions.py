@@ -248,6 +248,15 @@ def load(sdn_csv: str, alt_csv: str, source: str = "file") -> int:
     return packer.save(source)
 
 
+async def _as_configured(url: str) -> str:
+    return url
+
+
+# Cloudflare's fetch cannot agree on encryption with OFAC's server; worker/entry.py asks it over a
+# socket where the file is and puts that here.
+file_address = _as_configured
+
+
 async def refresh() -> int:
     """Download the current lists from OFAC and replace the stored one."""
     packer = _Packer()
@@ -256,7 +265,7 @@ async def refresh() -> int:
             (settings.sanctions_sdn_url, packer.primary),
             (settings.sanctions_alt_url, packer.alias),
         ):
-            async with http.stream("GET", url) as answer:
+            async with http.stream("GET", await file_address(url)) as answer:
                 if answer.status_code != 200:
                     raise RuntimeError(f"OFAC download failed ({answer.status_code}).")
                 async for line in answer.aiter_lines():
