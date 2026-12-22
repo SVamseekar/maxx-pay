@@ -1,5 +1,5 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { wakeDue } from "./app/lib/server-wake";
+import { isCrawler, wakeDue } from "./app/lib/server-wake";
 
 let lastWake = 0;
 
@@ -53,7 +53,7 @@ function policy(nonce: string): string {
  * 3. A wake request for the API, sent in the background.
  */
 export function proxy(request: NextRequest, event: NextFetchEvent) {
-  wakeApi(event);
+  if (!isCrawler(request.headers.get("user-agent"))) wakeApi(event);
   const { pathname, search } = request.nextUrl;
   const signedIn = request.cookies.has("maxx_session") || request.cookies.has("__Host-maxx_session");
   if (PROTECTED.test(pathname) && !signedIn) {

@@ -19,12 +19,19 @@ async def lifespan(app: FastAPI):
 
     worker = None
     if settings.worker_enabled:
+        from maxx.idle import Rest
+
         runtime = get_runtime()
+        rest = Rest()
 
         async def dispatch():
             while True:
+                if rest.resting(runtime):
+                    await asyncio.sleep(1)
+                    continue
                 try:
                     await runtime.tick()
+                    rest.after_tick(runtime)
                 except SQLAlchemyError:
                     # Never log connection exceptions, which may include credentials.
                     logging.getLogger(__name__).warning(

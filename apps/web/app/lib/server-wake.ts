@@ -17,6 +17,10 @@ export function nextWakeState(healthy: boolean, elapsedMs: number): WakeState {
   return elapsedMs >= WAKE_BANNER_DELAY_MS ? "waking" : "checking";
 }
 
+/** Crawlers and link previews read the page itself; waking the API for them would keep it running. */
+export const isCrawler = (userAgent: string | null): boolean =>
+  !userAgent || /bot\b|crawl|spider|slurp|preview|facebookexternalhit|monitor|curl|python-|headless/i.test(userAgent);
+
 /** Whether a page request should send a wake request, given when the last one went out. */
 export function wakeDue(now: number, lastWake: number): boolean {
   return now - lastWake >= WAKE_GAP_MS;

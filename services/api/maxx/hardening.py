@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException
 
+from maxx import idle
 from maxx.auth import ratelimit
 from maxx.config import settings
 from maxx.scan import MAX_UPLOAD
@@ -143,6 +144,7 @@ class HardeningMiddleware:
                     return await reject(413, "Request too large.")
 
         if path != "/health" and not path.startswith("/health/"):
+            idle.touch()
             try:
                 ratelimit.hit(
                     f"api:{client_ip(headers, scope.get('client'))}",

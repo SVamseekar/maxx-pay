@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     tavily_daily_credits: int = Field(default=40, ge=0)
     bloc_open_seconds: int = Field(default=3600, ge=5, le=604800)
     worker_enabled: bool = True
+    # With no request for this long and nothing unfinished, the worker stops querying the database,
+    # so a serverless Postgres can sleep; it still makes one pass every `worker_rest_seconds`.
+    worker_idle_seconds: int = Field(default=120, ge=1, le=86400)
+    worker_rest_seconds: int = Field(default=3600, ge=1, le=86400)
     match_mode: str = "fixture"
     model_embed: str = "Qwen/Qwen3-Embedding-8B"
     scan_mode: str = "live"

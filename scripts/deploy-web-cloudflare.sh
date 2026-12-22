@@ -12,6 +12,6 @@ cd "$work"
 npm ci --no-audit --no-fund
 cd apps/web
 # Read at build time by next.config.ts, robots.txt and the sitemap; the Worker gets wrangler.jsonc's vars.
-export PUBLIC_BASE_URL="https://maxx.msvai.space" PAYPAL_MODE=sandbox NEXT_TELEMETRY_DISABLED=1
+export PUBLIC_BASE_URL="https://maxx.msvai.space" PAYPAL_MODE=simulator NEXT_TELEMETRY_DISABLED=1
 npx opennextjs-cloudflare build
 if [ "$mode" = deploy ]; then npx opennextjs-cloudflare deploy; else npx wrangler deploy --dry-run; fi

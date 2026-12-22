@@ -195,6 +195,14 @@ class BlocStore:
                 ).scalars()
             )
 
+    def next_close(self, now: int) -> int | None:
+        """When the next open Bloc reaches its deadline."""
+        t = self.table.c
+        with self.engine.connect() as db:
+            return db.execute(
+                select(func.min(t.closes_at)).where(t.status == "OPEN", t.closes_at > now)
+            ).scalar()
+
     def latest_event(self, id: str, generation: int) -> int:
         with self.engine.connect() as db:
             return (

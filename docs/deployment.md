@@ -25,6 +25,15 @@ project `maxx-pay`), separate from the Nebius × NVIDIA entry's demo:
   (300-second limit). A negotiation is capped at 90 seconds, and a dropped stream resumes from its
   last event (`Last-Event-ID`).
 
+## Nothing runs when nobody is here
+
+The web app runs per request, and Render and Neon stop when idle. The API's worker used to query the
+database every second, which kept Neon awake for as long as the API was. Now, two minutes after the
+last request (`WORKER_IDLE_SECONDS`), with no open room and no unfinished payment or parcel, it stops
+querying. It resumes on the next request or when a Bloc is due to close, and otherwise makes one pass
+an hour (`WORKER_REST_SECONDS`). Health checks and crawlers do not count as visitors. Do not point an
+uptime monitor at a page or at `/health/ready`: either would wake the API, and the database with it.
+
 ## State
 
 All durable state lives in Postgres through one `DATABASE_URL`: Blocs, members, jobs, the event
@@ -105,10 +114,14 @@ https://maxx.msvai.space. The API stays on Render and the database on Neon.
   It builds from a clean export because the build bundles any `.env` file it finds.
 - Set the shared secret once: `npx wrangler secret put PROXY_CLIENT_IP_SECRET --name maxx`, with the
   same value as on Render. Without it every visitor shares one allowance.
-- On Render set `PUBLIC_BASE_URL=https://maxx.msvai.space`, and list the previous address in
-  `EXTRA_ALLOWED_ORIGINS` while it is still in use. Until then the API refuses sign-in and joins
-  from the new address. Passkeys belong to one domain, so people must register them again; any
-  social sign-in provider needs the new callback address too.
+- It uses the `maxx-api` Render service and the `maxx` Neon database, with labelled simulator money.
+  The service must build from this repository and set `PUBLIC_BASE_URL=https://maxx.msvai.space` and
+  `EXTRA_ALLOWED_ORIGINS=https://maxx.souravamseekar.com`. Until then the API refuses sign-in and
+  joins from the new address. Keep its `SECRET_KEY`: stored addresses and authenticator secrets are
+  encrypted with it. Passkeys belong to one domain, so people must register them again; any social
+  sign-in provider needs the new callback address too.
+- PayPal's sandbox can be turned on there later: the `PAYPAL_*` settings on Render, with
+  `PAYPAL_MODE=sandbox` on both Render and in `wrangler.jsonc`.
 - Cloudflare's free plan allows 10 ms of CPU per request. On 22 December 2026 pages used more than
   that (median 23 ms in 18 logged requests) and all 240 test requests still succeeded. If Error 1102
   appears, the Workers Paid plan removes the limit.

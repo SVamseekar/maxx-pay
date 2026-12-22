@@ -189,6 +189,17 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 log.exception("Seller compliance sweep failed; will retry.")
 
+    def has_unfinished_work(self) -> bool:
+        """Work that should finish now even though the last visitor has left."""
+        from maxx.fulfilment import store as orders
+        from maxx.money import service
+
+        if self.store.queued_jobs():
+            return True
+        return service.enabled() and bool(
+            service.pending_bloc_ids(self.store) or orders.moving_simulated_orders()
+        )
+
     async def resume_settlements(self):
         from maxx.demo import tour
         from maxx.fulfilment import service as fulfilment
@@ -247,9 +258,11 @@ class Runtime:
         for id in self.store.due_to_close(int(time.time())):
             if not hasattr(self, "close_attempts"):
                 self.close_attempts = {}
-            if time.time() - self.close_attempts.get(id, 0) < 60:
+            # A Bloc that cannot close is read whole each time, so wait longer after each failure.
+            last, wait = self.close_attempts.get(id, (0.0, 30))
+            if time.time() - last < wait:
                 continue
-            self.close_attempts[id] = time.time()
+            self.close_attempts[id] = (time.time(), min(3600, wait * 2))
             try:
                 await self.start(id)
             except BudgetExceeded as exc:

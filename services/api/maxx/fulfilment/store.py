@@ -255,6 +255,14 @@ def orders_to_advance(
         return [dict(r._mapping) for r in db.execute(query)]
 
 
+def moving_simulated_orders() -> bool:
+    """Whether a simulated parcel is still on its way through the demo."""
+    o = schema.orders.c
+    query = select(o.id).where(o.simulated, o.status.in_(["AWAITING_SHIPMENT", "SHIPPED"])).limit(1)
+    with _engine().connect() as db:
+        return db.execute(query).first() is not None
+
+
 def expired_addresses(cutoff: int) -> list[str]:
     """Finished orders whose delivery address has been kept long enough."""
     o = schema.orders.c
