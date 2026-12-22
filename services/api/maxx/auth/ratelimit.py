@@ -75,7 +75,7 @@ def count(key: str, window_seconds: int) -> int:
 # A Cloudflare Durable Object is evicted soon after its last visitor, which would hand anyone who
 # waits a minute a fresh set of attempts. worker/entry.py stores these before it rests.
 LONGEST_WINDOW = 3600
-KEYS_PER_KIND = 300
+KEYS_PER_KIND = 10_000
 
 
 def export() -> dict[str, list[float]]:

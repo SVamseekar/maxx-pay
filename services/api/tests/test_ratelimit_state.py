@@ -25,7 +25,8 @@ def test_attempts_are_restored_with_their_age(monkeypatch):
     ratelimit.hit("login:a@example.com", 3, 900)
 
 
-def test_a_flood_of_new_keys_does_not_push_out_the_ones_near_their_limit():
+def test_a_flood_of_new_keys_does_not_push_out_the_ones_near_their_limit(monkeypatch):
+    monkeypatch.setattr(ratelimit, "KEYS_PER_KIND", 300)
     for _ in range(5):
         ratelimit.record("login-fail:victim@example.com")
     for n in range(ratelimit.KEYS_PER_KIND + 50):
