@@ -25,6 +25,7 @@ __pycache__/
 
 # Internal working notes: kept locally, never published.
 /docs/internal/
+/docs/maxx-paypal-submission/
 /docs/superpowers/
 /docs/design/
 apps/web/AGENTS.md
