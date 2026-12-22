@@ -9,7 +9,7 @@ const WakeContext = createContext<{ state: WakeState; retry: () => void }>({ sta
 /** True once the API answers its health check; until then actions that need it stay disabled. */
 export const useServerReady = () => useContext(WakeContext).state === "ready";
 
-/** Checks the API when the page opens and keeps checking while free hosting starts it. */
+/** Checks the API when the page opens and keeps checking while it starts. */
 export function ServerWakeProvider({ children }: { children: ReactNode }) {
   const { refresh } = useAuth();
   const [state, setState] = useState<WakeState>("checking");
@@ -44,7 +44,7 @@ export function ServerWakeProvider({ children }: { children: ReactNode }) {
 export function ServerWakeBanner() {
   const { state, retry } = useContext(WakeContext);
   if (state === "waking") return <div className="verify-banner is-calm wake-banner" role="status">
-    <span><Hourglass size={16} aria-hidden="true" /><strong>Waking the demo server.</strong> Free hosting sleeps when no one is using it, so the first visit takes about a minute. Live Nemotron is ready when this bar fills.</span>
+    <span><Hourglass size={16} aria-hidden="true" /><strong>Waking the demo server.</strong> It sleeps when no one is using it and starts in a few seconds.</span>
     <span className="wake-bar" aria-hidden="true"><span /></span>
   </div>;
   if (state === "stuck") return <div className="verify-banner" role="alert">

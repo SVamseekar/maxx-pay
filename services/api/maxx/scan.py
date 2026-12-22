@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
+from maxx.config import settings
 from maxx.guardrails import Plain
 from maxx.price_search import official_store
 
@@ -128,9 +129,11 @@ def validate_image(data: bytes, mime: str) -> str:
                 actual = formats.get(image.format)
                 if actual != mime or image.width * image.height > 16_000_000:
                     raise ValueError("Image type mismatch or image exceeds 16 megapixels.")
+                decode = image.width * image.height <= settings.scan_decode_pixels
                 image.verify()
-            with Image.open(io.BytesIO(data)) as image:
-                image.load()
+            if decode:
+                with Image.open(io.BytesIO(data)) as image:
+                    image.load()
     except Exception as exc:
         raise ValueError(
             "Cannot read this image. Use a valid PNG, JPG or WebP under 16 megapixels."

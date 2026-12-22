@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { forwardHeaders, relayJson } from "../../lib/upstream";
+import { apiFetch, forwardHeaders, relayJson } from "../../lib/upstream";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
@@ -25,11 +25,10 @@ export async function POST(request: Request) {
     const body = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.length; }
-    const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
     const query = new URL(request.url).search;
-    const upstream = await fetch(`${base.replace(/\/$/, "")}/scan${query}`, {
+    const upstream = await apiFetch(`/scan${query}`, {
       method: "POST", headers: forwardHeaders(request, { "Content-Type": request.headers.get("content-type") ?? "application/octet-stream" }),
-      body, cache: "no-store", signal: AbortSignal.timeout(105000),
+      body, signal: AbortSignal.timeout(105000),
     });
     return await relayJson(upstream);
   } catch {

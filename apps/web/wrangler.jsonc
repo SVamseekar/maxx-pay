@@ -3,18 +3,26 @@
   // Deploy with scripts/deploy-web-cloudflare.sh, which builds from a clean export of HEAD.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "maxx",
-  "main": ".open-next/worker.js",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "maxx" }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SITE", "class_name": "Site" },
+      // The API and its database; see services/api/worker. Deploy that Worker first.
+      { "name": "API", "class_name": "Api", "script_name": "maxx-api" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Site"] }],
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true },
   "routes": [{ "pattern": "maxx.msvai.space", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
-    "API_BASE_URL": "https://maxx-api.onrender.com",
+    "API_BASE_URL": "https://maxx-api",
     "PUBLIC_BASE_URL": "https://maxx.msvai.space",
     "PAYPAL_MODE": "simulator",
     // Take the visitor's address from CF-Connecting-IP, which Cloudflare sets itself.

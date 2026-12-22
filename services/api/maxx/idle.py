@@ -6,7 +6,10 @@ no recent request, no open live stream and no unfinished work, the worker rests.
 next request, when the next Bloc is due to close, or after `worker_rest_seconds` at the latest.
 """
 
+import logging
 import time
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from maxx.config import settings
 
@@ -21,6 +24,12 @@ def touch() -> None:
     """A real request arrived. Health checks do not count: hosts send them all day."""
     global _last_request
     _last_request = time.monotonic()
+
+
+def started_by_a_timer() -> None:
+    """The process began without a visitor, so it may rest as soon as its work is done."""
+    global _last_request
+    _last_request = time.monotonic() - settings.worker_idle_seconds
 
 
 def quiet_for() -> float:
@@ -53,3 +62,17 @@ class Rest:
         limit = now + settings.worker_rest_seconds
         closes = runtime.store.next_close(int(now))
         self.until = min(limit, closes) if closes else limit
+
+
+async def work(runtime, rest: Rest) -> float:
+    """One pass of the background worker. Returns the seconds to wait before the next one."""
+    if rest.resting(runtime):
+        return 1
+    try:
+        await runtime.tick()
+        rest.after_tick(runtime)
+    except SQLAlchemyError:
+        # Never log connection exceptions, which may include credentials.
+        logging.getLogger(__name__).warning("Job dispatcher database unavailable; retrying.")
+        return 5
+    return 1

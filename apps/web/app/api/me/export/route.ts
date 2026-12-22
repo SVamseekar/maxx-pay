@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { apiBase, forwardHeaders } from "../../../lib/upstream";
+import { apiFetch, forwardHeaders } from "../../../lib/upstream";
 
 export const dynamic = "force-dynamic";
 /** Pass the data-export download through, keeping the attachment headers and never caching it. */
 export async function GET(request: Request) {
   try {
-    const upstream = await fetch(`${apiBase()}/me/export`, { headers: forwardHeaders(request), cache: "no-store", signal: AbortSignal.timeout(30000) });
+    const upstream = await apiFetch(`/me/export`, { headers: forwardHeaders(request), signal: AbortSignal.timeout(30000) });
     if (!upstream.ok) {
       const text = await upstream.text();
       let body: unknown = { message: "Could not export your data." };

@@ -6,6 +6,7 @@ from sqlalchemy import (
     Column,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -555,13 +556,9 @@ notification_prefs = Table(
 )
 
 # OFAC sanctions list entries (primary names and aliases), refreshed from the public files.
-sanctions_entries = Table(
-    "sanctions_entries",
+sanctions_lists = Table(
+    "sanctions_lists",
     metadata,
-    Column("id", String(40), primary_key=True),
-    Column("entry_id", String(20), nullable=False, index=True),
-    Column("name", String(400), nullable=False),
-    Column("normalized", String(400), nullable=False),
-    Column("kind", String(20), nullable=False, default=""),
-    Column("program", String(200), nullable=False, default=""),
+    Column("id", String(20), primary_key=True),
+    Column("names", LargeBinary, nullable=False),  # zlib; one name a line, see sanctions._Packer
 )

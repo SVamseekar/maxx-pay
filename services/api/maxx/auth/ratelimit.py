@@ -70,3 +70,27 @@ def count(key: str, window_seconds: int) -> int:
         while window and now - window[0] > window_seconds:
             window.popleft()
         return len(window)
+
+
+# A Cloudflare Durable Object is evicted soon after its last visitor, which would hand anyone who
+# waits a minute a fresh set of attempts. worker/entry.py stores these before it rests.
+LONGEST_WINDOW = 3600
+
+
+def export() -> dict[str, list[float]]:
+    """Attempts that can still count against someone, as wall-clock times."""
+    now, wall = time.monotonic(), time.time()
+    with _lock:
+        ages = {key: [now - at for at in window] for key, window in _hits.items()}
+    recent = {key: [wall - age for age in old if age < LONGEST_WINDOW] for key, old in ages.items()}
+    # "api:" counts requests a minute; it has expired by the time anything rests.
+    return {k: times for k, times in recent.items() if times and not k.startswith("api:")}
+
+
+def restore(attempts: dict[str, list[float]]) -> None:
+    now, wall = time.monotonic(), time.time()
+    with _lock:
+        for key, times in attempts.items():
+            old = [now - (wall - at) for at in times if wall - at < LONGEST_WINDOW]
+            if old:
+                _hits[key] = deque(sorted([*old, *_hits.get(key, ())]))

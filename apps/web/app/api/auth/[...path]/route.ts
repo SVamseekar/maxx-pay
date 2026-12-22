@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiBase, forwardHeaders, relayCookies, relayJson } from "../../../lib/upstream";
+import { apiFetch, forwardHeaders, relayCookies, relayJson } from "../../../lib/upstream";
 import { safeLocation } from "../../../lib/safe-url";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +22,8 @@ async function proxy(request: Request, context: Context) {
       const form = (request.headers.get("content-type") ?? "").startsWith("application/x-www-form-urlencoded");
       if (body) headers["content-type"] = form ? "application/x-www-form-urlencoded" : "application/json";
     }
-    const upstream = await fetch(`${apiBase()}/auth/${path.join("/")}${new URL(request.url).search}`, {
-      method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(20000),
+    const upstream = await apiFetch(`/auth/${path.join("/")}${new URL(request.url).search}`, {
+      method: request.method, headers, body, redirect: "manual", signal: AbortSignal.timeout(20000),
     });
     const location = upstream.headers.get("location");
     if (upstream.status >= 300 && upstream.status < 400 && location) {

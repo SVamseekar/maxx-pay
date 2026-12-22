@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiBase, forwardHeaders, relayJson } from "./upstream";
+import { apiFetch, forwardHeaders, relayJson } from "./upstream";
 
 type Context = { params: Promise<{ path?: string[] }> };
 
@@ -23,8 +23,8 @@ export function bridge(prefix: string, options: { maxDepth: number; blocked?: st
         if (body.length > 8192) return NextResponse.json({ message: "Request too large." }, { status: 413 });
         headers["content-type"] = "application/json";
       }
-      const upstream = await fetch(`${apiBase()}/${prefix}${path.length ? "/" + path.join("/") : ""}${new URL(request.url).search}`, {
-        method: request.method, headers, body, cache: "no-store", signal: AbortSignal.timeout(30000),
+      const upstream = await apiFetch(`/${prefix}${path.length ? "/" + path.join("/") : ""}${new URL(request.url).search}`, {
+        method: request.method, headers, body, signal: AbortSignal.timeout(30000),
       });
       return await relayJson(upstream);
     } catch {

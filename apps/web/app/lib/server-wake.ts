@@ -1,6 +1,6 @@
 /**
- * Free hosting stops the API after 15 idle minutes and starts it again on the next request, which
- * takes about a minute. Pages wake it as early as possible and say so while it starts.
+ * The API stops soon after its last visitor and starts again on the next request, which takes a few
+ * seconds. Pages wake it as early as possible and say so while it starts.
  */
 export const WAKE_BANNER_DELAY_MS = 2_000;
 export const WAKE_POLL_MS = 3_000;

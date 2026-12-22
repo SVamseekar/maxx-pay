@@ -3,7 +3,16 @@ import { addressHeaders } from "./forwarded";
 export { safeLocation } from "./safe-url";
 
 /** Server-only helpers for forwarding browser requests to the FastAPI service with the session. */
-export const apiBase = () => (process.env.API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+const apiBase = () => (process.env.API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+
+/**
+ * Sends a request to the API. On Cloudflare the API has no public address: worker.js provides a
+ * direct way to it, and API_BASE_URL is then only the host name the API expects.
+ */
+export function apiFetch(path: string, init: RequestInit): Promise<Response> {
+  const direct = (globalThis as { maxxApi?: typeof fetch }).maxxApi;
+  return (direct ?? fetch)(apiBase() + path, { ...init, cache: "no-store" });
+}
 
 /** Headers the API needs to identify the person and judge the request. Nothing else is forwarded. */
 export function forwardHeaders(request: Request, extra: Record<string, string> = {}): Record<string, string> {

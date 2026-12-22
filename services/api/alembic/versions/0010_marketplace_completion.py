@@ -15,7 +15,6 @@ NEW_TABLES = [
     schema.tracking_events,
     schema.notifications,
     schema.notification_prefs,
-    schema.sanctions_entries,
 ]
 COLUMNS = {
     schema.payouts: [
@@ -97,6 +96,7 @@ def upgrade():
 
 
 def downgrade():
+    op.execute(sa.text("DROP TABLE IF EXISTS sanctions_entries"))
     schema.metadata.drop_all(op.get_bind(), tables=list(reversed(NEW_TABLES)))
     op.drop_index("ix_orders_tracker_id", "orders")
     op.drop_index("ix_orders_tracking", "orders")

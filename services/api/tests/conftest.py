@@ -1,5 +1,8 @@
 """Audit categories. Integration uses local stores/mock transports, not live APIs."""
 
+import os
+import sqlite3
+
 import pytest
 
 UNIT_SCAN = {
@@ -85,7 +88,6 @@ def isolate_application_store(tmp_path, monkeypatch):
     from maxx.compliance import sanctions
 
     sanctions.load(SANCTIONS_SDN, SANCTIONS_ALT, "test")
-    sanctions._index.loaded_at = None
     # Accounts: each test starts with an empty limiter and mailbox and cheap password hashing.
     from maxx.auth import mail, oauth, ratelimit, security
 
@@ -146,3 +148,19 @@ def no_real_network(monkeypatch):
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse_async)
+
+
+@pytest.fixture(autouse=os.environ.get("MAXX_TEST_DATABASE") == "durable")
+def durable_database(monkeypatch):
+    """MAXX_TEST_DATABASE=durable runs every test on the driver used inside a Durable Object."""
+    from durable import sqlite_runner
+
+    from maxx.durable_sqlite import durable_engine
+    from maxx.negotiate.store import BlocStore
+
+    def engine(url):
+        path = url.removeprefix("sqlite:///") or ":memory:"
+        connection = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        return durable_engine(sqlite_runner(connection))
+
+    monkeypatch.setattr(BlocStore, "_engine", staticmethod(engine))

@@ -1,0 +1,43 @@
+{
+  // The API and its database on Cloudflare: one Durable Object, reached only from the web Worker.
+  // Deploy with scripts/deploy-api-cloudflare.sh, which puts entry.py and the maxx package in src/.
+  // Secrets are set with `wrangler secret`, never listed here: SECRET_KEY, PROXY_CLIENT_IP_SECRET,
+  // SIMULATOR_WEBHOOK_SECRET, NEBIUS_API_KEY, TAVILY_API_KEY, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM,
+  // ADMIN_EMAILS, JUDGE_ACCESS_CODE.
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "maxx-api",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers", "nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "rules": [{ "type": "Data", "globs": ["**/*.json"], "fallthrough": true }],
+  "durable_objects": { "bindings": [{ "name": "API", "class_name": "Api" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Api"] }],
+  "vars": {
+    "ENVIRONMENT": "production",
+    "PUBLIC_BASE_URL": "https://maxx.msvai.space",
+    "ALLOWED_HOSTS": "maxx-api",
+    "SCAN_MODE": "live",
+    "MATCH_MODE": "live",
+    "NEGOTIATION_MODE": "live",
+    "NEGOTIATION_REPLAY_FALLBACK": "true",
+    "PAYPAL_MODE": "simulator",
+    "DEMO_TOOLS": "true",
+    "SELLER_REVIEW": "manual",
+    "EMAIL_MODE": "smtp",
+    "BLOC_OPEN_SECONDS": "3600",
+    "AI_DAILY_BUDGET_USD": "3",
+    "AI_NEGOTIATION_DAILY_BUDGET_USD": "2",
+    "AI_OWNER_NEGOTIATION_DAILY_BUDGET_USD": "0.30",
+    "AI_USER_DAILY_BUDGET_USD": "0.15",
+    "AI_ANONYMOUS_DAILY_BUDGET_USD": "0.30",
+    "AI_ADDRESS_DAILY_BUDGET_USD": "0.05",
+    // The Worker has 128 MB of memory, and a request may make 50 outgoing calls on the free plan.
+    "SCAN_DECODE_PIXELS": "5000000",
+    // Waking costs nothing here, so rest soon after the last visitor and look in rarely.
+    "WORKER_IDLE_SECONDS": "30",
+    "WORKER_REST_SECONDS": "21600"
+  }
+}

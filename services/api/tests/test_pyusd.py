@@ -24,8 +24,12 @@ def simulator(monkeypatch):
     monkeypatch.setattr(settings, "pyusd_rpc_url", "")
 
 
-def start(client, method="pyusd"):
-    token = client.post("/checkout/propose", json=body(row())).json()["proposal_token"]
+def propose(client):
+    return client.post("/checkout/propose", json=body(row())).json()["proposal_token"]
+
+
+def start(client, method="pyusd", token=None):
+    token = token or propose(client)
     return client.post(
         "/checkout/confirm",
         json={"proposal_token": token, "confirm_total": "125.00", "method": method},
@@ -47,7 +51,8 @@ def test_config_advertises_pyusd_with_the_simulated_label():
 def test_pay_with_pyusd_end_to_end_on_the_simulated_chain():
     with TestClient(app) as client:
         sign_up(client)
-        order = start(client).json()
+        offer = propose(client)
+        order = start(client, token=offer).json()
         assert order["method"] == "pyusd" and order["pyusd"]["simulated"] is True
         assert order["pyusd"]["amount"].startswith("125.000")
         # PayPal capture is the wrong tool for a PYUSD order.
@@ -65,7 +70,7 @@ def test_pay_with_pyusd_end_to_end_on_the_simulated_chain():
         receipt = client.get("/money/receipts").json()[0]
         assert receipt["method"] == "pyusd" and receipt["paypal"]["pyusd_tx"] == sent["tx_hash"]
         # The paid offer cannot be confirmed again.
-        assert start(client).status_code == 409
+        assert start(client, token=offer).status_code == 409
         # A fresh offer for the same item is a new order; the transaction cannot pay it too.
         fresh = client.post("/checkout/propose", json=body(row(), current="151.00")).json()
         again = client.post(

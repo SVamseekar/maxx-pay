@@ -1,9 +1,10 @@
+import os
 from pathlib import Path
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(os.environ.get("MAXX_ROOT") or Path(__file__).resolve().parents[3])
 
 
 class Settings(BaseSettings):
@@ -49,6 +50,9 @@ class Settings(BaseSettings):
     # so a serverless Postgres can sleep; it still makes one pass every `worker_rest_seconds`.
     worker_idle_seconds: int = Field(default=120, ge=1, le=86400)
     worker_rest_seconds: int = Field(default=3600, ge=1, le=86400)
+    # Decoding a screenshot takes four bytes a pixel. Above this many it is only checked for damage,
+    # not decoded; a host with little memory sets it lower.
+    scan_decode_pixels: int = Field(default=16_000_000, ge=0, le=16_000_000)
     match_mode: str = "fixture"
     model_embed: str = "Qwen/Qwen3-Embedding-8B"
     scan_mode: str = "live"

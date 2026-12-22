@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -19,27 +18,14 @@ async def lifespan(app: FastAPI):
 
     worker = None
     if settings.worker_enabled:
-        from maxx.idle import Rest
+        from maxx.idle import Rest, work
 
         runtime = get_runtime()
         rest = Rest()
 
         async def dispatch():
             while True:
-                if rest.resting(runtime):
-                    await asyncio.sleep(1)
-                    continue
-                try:
-                    await runtime.tick()
-                    rest.after_tick(runtime)
-                except SQLAlchemyError:
-                    # Never log connection exceptions, which may include credentials.
-                    logging.getLogger(__name__).warning(
-                        "Job dispatcher database unavailable; retrying."
-                    )
-                    await asyncio.sleep(5)
-                    continue
-                await asyncio.sleep(1)
+                await asyncio.sleep(await work(runtime, rest))
 
         worker = asyncio.create_task(dispatch())
     try:

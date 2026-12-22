@@ -1,7 +1,7 @@
 """Screen seller names against the US Treasury OFAC sanctions lists.
 
 The data is OFAC's public SDN list and its aliases (sdn.csv and alt.csv, from the Sanctions List
-Service). It is refreshed into the `sanctions_entries` table by the worker every day, or by hand:
+Service). The worker refreshes it every day, or by hand:
 
     uv run python -m maxx.compliance.sanctions refresh
 
@@ -10,22 +10,24 @@ common company suffixes removed) and compared by shared words and by Jaro-Winkle
 "Acme Trading LLC" also finds "TRADING ACME". A match never rejects anyone by itself: it sends the
 seller to a person, who clears or blocks them. If the list has never been loaded, nobody is
 cleared; screening waits until it is.
+
+The list is about 40,000 names. It is kept as one compressed text (0.8 MB), a name a line, and
+searched as text, because a Durable Object has 128 MB of memory and may write 100,000 rows a day.
 """
 
 from __future__ import annotations
 
 import csv
-import io
 import logging
 import re
 import sys
 import time
 import unicodedata
+import zlib
 from dataclasses import dataclass
-from threading import Lock
 
 import httpx2 as httpx
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
 from maxx import audit, schema, storage
 from maxx.config import settings
@@ -150,40 +152,6 @@ def similarity(query: str, entry: str) -> float:
     return max(contained, min(_covered(q, e), _covered(e, q)))
 
 
-class _Index:
-    def __init__(self):
-        self.lock = Lock()
-        self.loaded_at: str | None = None
-        self.entries: list[tuple[str, str, str, str]] = []  # entry_id, name, normalised, program
-        self.by_word: dict[str, list[int]] = {}
-
-    def ensure(self) -> None:
-        version = audit.flag(VERSION_FLAG)
-        if version == self.loaded_at:
-            return
-        with self.lock:
-            if version == self.loaded_at:
-                return
-            with storage.get_store().engine.connect() as db:
-                rows = db.execute(
-                    select(
-                        schema.sanctions_entries.c.entry_id,
-                        schema.sanctions_entries.c.name,
-                        schema.sanctions_entries.c.normalized,
-                        schema.sanctions_entries.c.program,
-                    )
-                ).all()
-            entries = [tuple(r) for r in rows]
-            by_word: dict[str, list[int]] = {}
-            for index, (_, _, norm, _) in enumerate(entries):
-                for word in set(norm.split()):
-                    by_word.setdefault(word[:4], []).append(index)
-            self.entries, self.by_word, self.loaded_at = entries, by_word, version
-
-
-_index = _Index()
-
-
 def loaded() -> bool:
     return audit.flag(VERSION_FLAG) is not None
 
@@ -192,23 +160,31 @@ def screen(names: list[str]) -> list[Hit]:
     """Possible matches for any of these names, best first. Raises if the list is not loaded."""
     if not loaded():
         raise RuntimeError("The sanctions list has not been loaded yet.")
-    _index.ensure()
+    with storage.get_store().engine.connect() as db:
+        packed = db.execute(select(schema.sanctions_lists.c.names)).scalar()
+    text = zlib.decompress(packed).decode()
     hits: dict[str, Hit] = {}
     for raw in names:
         query = normalise(raw)
         if len(query) < 3:
             continue
-        candidates: set[int] = set()
-        for word in query.split():
-            candidates.update(_index.by_word.get(word[:4], []))
-        for index in candidates:
-            entry_id, name, norm, program = _index.entries[index]
+        for line in _candidates(query, text):
+            norm, entry_id, name, program = line.split("\t")
             score = similarity(query, norm)
             if score >= settings.sanctions_threshold:
                 best = hits.get(entry_id)
                 if best is None or score > best.score:
                     hits[entry_id] = Hit(entry_id, name, program, score)
     return sorted(hits.values(), key=lambda h: -h.score)[:10]
+
+
+def _candidates(query: str, text: str) -> set[str]:
+    """The lines with a word that starts like one of the query's words."""
+    found: set[str] = set()
+    for start in {word[:4] for word in query.split()}:
+        end = "" if len(start) == 4 else r"(?=[ \t])"
+        found.update(re.findall(rf"^(?:[A-Z0-9]+ )*{start}{end}.*$", text, re.M))
+    return found
 
 
 # ---- loading -----------------------------------------------------------------------------------
@@ -219,67 +195,73 @@ def _clean(value: str) -> str:
     return "" if value == "-0-" else value
 
 
-def parse(sdn_csv: str, alt_csv: str) -> list[dict]:
-    """Rows for the table from OFAC's sdn.csv (primary names) and alt.csv (aliases)."""
-    rows: list[dict] = []
-    programs: dict[str, str] = {}
-    for record in csv.reader(io.StringIO(sdn_csv)):
-        if len(record) < 4 or not record[0].strip().isdigit():
-            continue
-        entry_id, name = record[0].strip(), _clean(record[1])
-        programs[entry_id] = _clean(record[3])
-        if name:
-            rows.append(
-                {
-                    "id": f"{entry_id}:0",
-                    "entry_id": entry_id,
-                    "name": name[:400],
-                    "normalized": normalise(name)[:400],
-                    "kind": _clean(record[2])[:20] or "entity",
-                    "program": programs[entry_id][:200],
-                }
-            )
-    for record in csv.reader(io.StringIO(alt_csv)):
-        if len(record) < 4 or not record[0].strip().isdigit():
-            continue
-        entry_id, alias_id, name = record[0].strip(), record[1].strip(), _clean(record[3])
-        if name:
-            rows.append(
-                {
-                    "id": f"{entry_id}:{alias_id}",
-                    "entry_id": entry_id,
-                    "name": name[:400],
-                    "normalized": normalise(name)[:400],
-                    "kind": "alias",
-                    "program": programs.get(entry_id, "")[:200],
-                }
-            )
-    return [r for r in rows if r["normalized"]]
+class _Packer:
+    """Turns the two CSV files into the stored text a line at a time, never holding either whole."""
+
+    def __init__(self):
+        self.programs: dict[str, str] = {}
+        self.seen: set[tuple[str, str]] = set()
+        self.zip = zlib.compressobj()
+        self.parts: list[bytes] = []
+
+    def _add(self, entry_id: str, alias_id: str, name: str) -> None:
+        norm = normalise(name)[:400]
+        if norm and (entry_id, alias_id) not in self.seen:
+            self.seen.add((entry_id, alias_id))
+            fields = (norm, entry_id, name[:400], self.programs.get(entry_id, ""))
+            line = "\t".join(re.sub(r"\s+", " ", field) for field in fields) + "\n"
+            self.parts.append(self.zip.compress(line.encode()))
+
+    def primary(self, line: str) -> None:
+        """A line of sdn.csv."""
+        record = next(csv.reader([line]), [])
+        if len(record) >= 4 and record[0].strip().isdigit():
+            entry_id = record[0].strip()
+            self.programs[entry_id] = _clean(record[3])[:200]
+            self._add(entry_id, "0", _clean(record[1]))
+
+    def alias(self, line: str) -> None:
+        """A line of alt.csv."""
+        record = next(csv.reader([line]), [])
+        if len(record) >= 4 and record[0].strip().isdigit():
+            self._add(record[0].strip(), record[1].strip(), _clean(record[3]))
+
+    def save(self, source: str) -> int:
+        names = len(self.seen)
+        if names < 10 and source == "ofac":
+            raise RuntimeError("The downloaded sanctions list looks empty; keeping the old one.")
+        packed = b"".join([*self.parts, self.zip.flush()])
+        with storage.get_store().engine.begin() as db:
+            db.execute(delete(schema.sanctions_lists))
+            db.execute(schema.sanctions_lists.insert().values(id="ofac", names=packed))
+        audit.set_flag(VERSION_FLAG, f"{int(time.time())}:{names}:{source}"[:200])
+        audit.record("system", "sanctions.loaded", source, f"{names} names")
+        return names
 
 
 def load(sdn_csv: str, alt_csv: str, source: str = "file") -> int:
-    rows = parse(sdn_csv, alt_csv)
-    if len(rows) < 10 and source == "ofac":
-        raise RuntimeError("The downloaded sanctions list looks empty; keeping the old one.")
-    unique = {row["id"]: row for row in rows}
-    with storage.get_store().engine.begin() as db:
-        db.execute(delete(schema.sanctions_entries))
-        batch = list(unique.values())
-        for start in range(0, len(batch), 1000):
-            db.execute(schema.sanctions_entries.insert(), batch[start : start + 1000])
-    audit.set_flag(VERSION_FLAG, f"{int(time.time())}:{len(unique)}:{source}"[:200])
-    audit.record("system", "sanctions.loaded", source, f"{len(unique)} names")
-    return len(unique)
+    packer = _Packer()
+    for line in sdn_csv.splitlines():
+        packer.primary(line)
+    for line in alt_csv.splitlines():
+        packer.alias(line)
+    return packer.save(source)
 
 
 async def refresh() -> int:
-    """Download the current lists from OFAC and replace the table."""
+    """Download the current lists from OFAC and replace the stored one."""
+    packer = _Packer()
     async with httpx.AsyncClient(timeout=60, follow_redirects=True) as http:
-        sdn = await http.get(settings.sanctions_sdn_url)
-        alt = await http.get(settings.sanctions_alt_url)
-    if sdn.status_code != 200 or alt.status_code != 200:
-        raise RuntimeError(f"OFAC download failed ({sdn.status_code}, {alt.status_code}).")
-    return load(sdn.text, alt.text, "ofac")
+        for url, take in (
+            (settings.sanctions_sdn_url, packer.primary),
+            (settings.sanctions_alt_url, packer.alias),
+        ):
+            async with http.stream("GET", url) as answer:
+                if answer.status_code != 200:
+                    raise RuntimeError(f"OFAC download failed ({answer.status_code}).")
+                async for line in answer.aiter_lines():
+                    take(line)
+    return packer.save("ofac")
 
 
 def age_seconds() -> float | None:
@@ -287,11 +269,6 @@ def age_seconds() -> float | None:
     if not value:
         return None
     return time.time() - int(value.split(":")[0])
-
-
-def count() -> int:
-    with storage.get_store().engine.connect() as db:
-        return int(db.execute(select(func.count()).select_from(schema.sanctions_entries)).scalar())
 
 
 if __name__ == "__main__":

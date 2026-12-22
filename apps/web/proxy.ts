@@ -1,4 +1,5 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { apiFetch } from "./app/lib/upstream";
 import { isCrawler, wakeDue } from "./app/lib/server-wake";
 
 let lastWake = 0;
@@ -11,8 +12,7 @@ function wakeApi(event: NextFetchEvent) {
   const now = Date.now();
   if (!wakeDue(now, lastWake)) return;
   lastWake = now;
-  const base = (process.env.API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
-  event.waitUntil(fetch(`${base}/health/ready`, { cache: "no-store", signal: AbortSignal.timeout(5000) }).then(() => undefined, () => undefined));
+  event.waitUntil(apiFetch("/health/ready", { signal: AbortSignal.timeout(10000) }).then(() => undefined, () => undefined));
 }
 
 const PROTECTED = /^\/(account|my-blocs|receipts|sell|orders|admin)(\/|$)/;

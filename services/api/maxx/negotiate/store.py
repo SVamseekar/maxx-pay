@@ -20,25 +20,27 @@ class Conflict(Exception):
 
 class BlocStore:
     def __init__(self, url: str, initialize=True):
-        sqlite = url.startswith("sqlite:")
-        pool = (
-            {}
-            if sqlite
-            else {
-                "pool_size": settings.db_pool_size,
-                "max_overflow": settings.db_max_overflow,
-                "pool_recycle": settings.db_pool_recycle,
-            }
-        )
-        self.engine = create_engine(
-            url,
-            connect_args={"check_same_thread": False} if sqlite else {"connect_timeout": 3},
-            pool_pre_ping=True,
-            **pool,
-        )
+        self.engine = self._engine(url)
         self.table, self.demands, self.jobs = schema.blocs, schema.demands, schema.jobs
         if initialize:
             schema.metadata.create_all(self.engine)
+
+    @staticmethod
+    def _engine(url: str):
+        if url.startswith("durable:"):
+            from maxx.durable_sqlite import durable_engine
+
+            return durable_engine()
+        if url.startswith("sqlite:"):
+            return create_engine(url, connect_args={"check_same_thread": False}, pool_pre_ping=True)
+        return create_engine(
+            url,
+            connect_args={"connect_timeout": 3},
+            pool_pre_ping=True,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_recycle=settings.db_pool_recycle,
+        )
 
     @staticmethod
     def _index(bloc: Bloc) -> dict:

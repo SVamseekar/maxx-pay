@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 
@@ -27,12 +28,20 @@ JUDGE_DOMAIN = "@judges.maxx.invalid"
 outbox: list[dict] = []
 
 
-def _send_smtp(message: EmailMessage) -> None:
+def _smtplib_send(message: EmailMessage) -> None:
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
-        smtp.starttls()
+        smtp.starttls(context=ssl.create_default_context())
         if settings.smtp_user:
             smtp.login(settings.smtp_user, settings.smtp_password)
         smtp.send_message(message)
+
+
+async def _send_smtp(message: EmailMessage) -> None:
+    await asyncio.to_thread(_smtplib_send, message)
+
+
+# Python on Cloudflare has no sockets; worker/entry.py puts maxx.auth.smtp here.
+send_smtp = _send_smtp
 
 
 class DeliveryError(Exception):
@@ -61,7 +70,7 @@ async def deliver(to: str, subject: str, text: str, html: str = "") -> None:
         return  # judge guest accounts have no mailbox; their inbox is the in-app one
     if settings.email_mode == "smtp" and settings.smtp_host:
         try:
-            await asyncio.to_thread(_send_smtp, compose(to, subject, text, html))
+            await send_smtp(compose(to, subject, text, html))
         except (OSError, smtplib.SMTPException) as exc:
             raise DeliveryError(type(exc).__name__) from exc
         return

@@ -50,33 +50,36 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
+def _stdlib_scrypt(password: bytes, salt: bytes, n: int, r: int, p: int, length: int) -> bytes:
+    return hashlib.scrypt(password, salt=salt, n=n, r=r, p=p, maxmem=SCRYPT_MAXMEM, dklen=length)
+
+
+# Python on Cloudflare has no hashlib.scrypt; worker/entry.py puts the runtime's own here.
+scrypt = _stdlib_scrypt
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(
-        password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, maxmem=SCRYPT_MAXMEM
-    )
+    digest = scrypt(password.encode(), salt, SCRYPT_N, SCRYPT_R, SCRYPT_P, 64)
     return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
 
 
 def verify_password(password: str, stored: str | None) -> bool:
     """Constant-time check. Always spends a hash's worth of time, even for unknown accounts."""
     if not stored:
-        hashlib.scrypt(
-            b"x", salt=b"0" * 16, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, maxmem=SCRYPT_MAXMEM
-        )
+        scrypt(b"x", b"0" * 16, SCRYPT_N, SCRYPT_R, SCRYPT_P, 64)
         return False
     try:
         scheme, n, r, p, salt, expected = stored.split("$")
         if scheme != "scrypt":
             return False
-        digest = hashlib.scrypt(
+        digest = scrypt(
             password.encode(),
-            salt=base64.b64decode(salt),
-            n=int(n),
-            r=int(r),
-            p=int(p),
-            maxmem=SCRYPT_MAXMEM,
-            dklen=len(base64.b64decode(expected)),
+            base64.b64decode(salt),
+            int(n),
+            int(r),
+            int(p),
+            len(base64.b64decode(expected)),
         )
         return hmac.compare_digest(digest, base64.b64decode(expected))
     except (ValueError, TypeError):
