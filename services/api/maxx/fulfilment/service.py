@@ -1147,7 +1147,7 @@ async def sweep() -> dict:
                     _strike(order["seller_code"], f"case {case['id'][:8]} unanswered")
                 done["case_refunds"] += 1
     poll = min(settings.tracking_poll_minutes * 60, settings.tracking_sim_step_seconds)
-    for order in store.orders_in(["SHIPPED", "DELIVERED"]):
+    for order in store.orders_to_advance(now, poll, RETRY_LATER, RETRY_AFTER_SECONDS):
         stale = (order["tracking_checked_at"] or 0) < now - (
             poll
             if order["tracker_id"] and order["tracker_id"].startswith("SIM-")
@@ -1205,9 +1205,7 @@ async def sweep() -> dict:
         done["simulated"] = await act_for_simulated_sellers()
     done["reminded"] = _remind(now)
     cutoff = now - settings.address_retention_days * DAY
-    for order in store.orders_in(["DELIVERED", "CANCELLED", "REFUNDED"]):
-        closed = order["closed_at"] or order["delivered_at"] or order["updated_at"]
-        if order["address_blob"] and closed < cutoff:
-            store.update_order(order["id"], None, address_blob=None)
-            done["purged"] += 1
+    for order_id in store.expired_addresses(cutoff):
+        store.update_order(order_id, None, address_blob=None)
+        done["purged"] += 1
     return done

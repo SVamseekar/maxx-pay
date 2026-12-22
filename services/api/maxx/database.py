@@ -3,8 +3,8 @@ from sqlalchemy.orm import DeclarativeBase
 
 from maxx.config import settings
 
-# Migrations and the readiness check only; everything else uses BlocStore's pool. Kept to two
-# connections because a free hosted database allows about fifteen in all.
+# Migrations and the readiness check only; everything else uses BlocStore's pool. Two
+# connections are enough, and free hosted databases allow few in all.
 engine = create_engine(
     settings.database_url,
     pool_size=1,

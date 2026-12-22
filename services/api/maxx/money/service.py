@@ -332,7 +332,7 @@ def _running_is_stale(bloc_id: str, generation: int) -> bool:
 
 
 def pending_bloc_ids(store) -> list[str]:
-    """Finished Blocs that may still owe PayPal work, found without loading any Bloc document."""
+    """Finished Blocs that owe PayPal work now, found without loading any Bloc document."""
     with storage.get_store().engine.connect() as db:
         holds = db.execute(
             select(schema.payments.c.bloc_id, schema.payments.c.generation)
@@ -350,25 +350,42 @@ def pending_bloc_ids(store) -> list[str]:
     found = []
     for bloc_id, generation in {*map(tuple, holds), *map(tuple, partial)}:
         meta = store.meta(bloc_id)
-        if meta and meta["generation"] == generation and meta["status"] in {"SETTLED", "FAILED"}:
+        if (
+            meta
+            and meta["generation"] == generation
+            and _settlement_due(bloc_id, generation, meta["status"])
+        ):
             found.append(bloc_id)
     return found
 
 
 def needs_settlement(bloc: Bloc) -> bool:
-    if not enabled() or bloc.status not in {"SETTLED", "FAILED"}:
+    return _settlement_due(bloc.id, bloc.generation, bloc.status)
+
+
+def _settlement_due(bloc_id: str, generation: int, bloc_status: str) -> bool:
+    """Asked every second, for up to an hour while a large group settles: small queries only."""
+    if not enabled() or bloc_status not in {"SETTLED", "FAILED"}:
         return False
-    status = settlement_status(bloc.id, bloc.generation)
-    live = status == "RUNNING" and not _running_is_stale(bloc.id, bloc.generation)
-    if status == "DONE" or live:
+    status = settlement_status(bloc_id, generation)
+    if status == "DONE":
         return False
-    return (
-        any(
-            p["status"] in {"AUTHORIZED", "VOID_PENDING"}
-            for p in ledger.for_bloc(bloc.id, bloc.generation)
-        )
-        or settlement_status(bloc.id, bloc.generation) == "PARTIAL"
-    )
+    if status == "RUNNING" and not _running_is_stale(bloc_id, generation):
+        return False
+    if status == "PARTIAL":
+        return True
+    p = schema.payments.c
+    with storage.get_store().engine.connect() as db:
+        waiting = db.execute(
+            select(p.id)
+            .where(
+                p.bloc_id == bloc_id,
+                p.generation == generation,
+                p.status.in_(["AUTHORIZED", "VOID_PENDING"]),
+            )
+            .limit(1)
+        ).first()
+    return waiting is not None
 
 
 async def settle_bloc(store, bloc_id: str) -> dict:
@@ -509,21 +526,25 @@ async def release_orphans(store) -> int:
     pp = get_paypal()
     if pp is None:
         return 0
-    current = store.generations()
     released = 0
+    p = schema.payments.c
+    live_hold = (p.kind == "hold", p.status.in_(["AUTHORIZED", "VOID_PENDING"]))
     with storage.get_store().engine.connect() as db:
-        rows = [
-            dict(r._mapping)
-            for r in db.execute(
-                select(schema.payments).where(
-                    schema.payments.c.kind == "hold",
-                    schema.payments.c.status.in_(["AUTHORIZED", "VOID_PENDING"]),
+        groups = db.execute(select(p.bloc_id, p.generation).where(*live_hold).distinct()).all()
+    if not groups:
+        return 0
+    current = store.generations()
+    for bloc_id, generation in groups:
+        if current.get(bloc_id) == generation:
+            continue
+        with storage.get_store().engine.connect() as db:
+            rows = db.execute(
+                select(p.id, p.authorization_id).where(
+                    *live_hold, p.bloc_id == bloc_id, p.generation == generation
                 )
-            )
-        ]
-    for payment in rows:
-        if current.get(payment["bloc_id"]) != payment["generation"]:
-            released += await _void(pp, payment["id"], payment["authorization_id"], "bloc_replaced")
+            ).all()
+        for payment_id, authorization_id in rows:
+            released += await _void(pp, payment_id, authorization_id, "bloc_replaced")
     return released
 
 

@@ -134,7 +134,7 @@ A live scan also searches the web with Tavily; code, not the model, decides whic
 - **AI:** NVIDIA Nemotron and Qwen models on Nebius Token Factory; Tavily for web search.
 - **App:** Next.js 16.3, React 19.3, TypeScript 5.9, Tailwind 4.3; Python 3.12, FastAPI 0.142,
   Pydantic 2.13, SQLAlchemy 2.0, Alembic; Postgres 17.
-- **Hosting:** Cloudflare Workers, Vercel, Render and Aiven free plans; email through Brevo.
+- **Hosting:** Cloudflare Workers, Vercel, Render and Neon free plans; email through Brevo.
 
 ## What's in it
 

@@ -53,6 +53,7 @@ class Runtime:
         self.store, self.mode, self.delay = store, mode, delay
         self.adapter_factory = adapter_factory
         self.tasks = {}
+        self.settle_attempts: dict[str, float] = {}
         self.lock = asyncio.Lock()
 
     @staticmethod
@@ -208,16 +209,14 @@ class Runtime:
                 log.exception("Housekeeping failed; will retry.")
         for id in service.pending_bloc_ids(self.store):
             key = "settle-" + id
-            if key in self.tasks:
+            # A retry reads the whole Bloc and calls PayPal, so an outage or a payment freeze must
+            # not repeat it every second.
+            if key in self.tasks or time.time() - self.settle_attempts.get(id, 0) < 30:
                 continue
-            try:
-                bloc = self.store.get(id)
-            except KeyError:
-                continue
-            if service.needs_settlement(bloc):
-                task = asyncio.create_task(self.settle(id))
-                self.tasks[key] = task
-                task.add_done_callback(lambda done, key=key: self.tasks.pop(key, None))
+            self.settle_attempts[id] = time.time()
+            task = asyncio.create_task(self.settle(id))
+            self.tasks[key] = task
+            task.add_done_callback(lambda done, key=key: self.tasks.pop(key, None))
 
     async def tick(self):
         import time

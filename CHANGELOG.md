@@ -8,10 +8,17 @@ named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-
 
 ### Added
 
-- `maxx.copy_database` copies every table to another Postgres and compares each one. The hosted
-  database setup is now Aiven in place of Neon, with a connection pool that fits its free plan.
+- `maxx.copy_database` copies every table to another Postgres and compares each one.
 - The web app builds for Cloudflare Workers and is set up for https://maxx.msvai.space. Next.js is
   now 16.5.3, which the adapter needs.
+
+### Fixed
+
+- The worker re-read every finished order every 20 seconds, and a settling Bloc's whole document
+  every second. After the 1,003-hold run this used up the hosted database's 5 GB of monthly traffic
+  and took the API down. It now asks only for orders that need work: in a local copy of that state,
+  idle traffic fell from about 215 MB to 4 MB an hour, and from 1.8 GB to 4 MB while settling.
+- A settlement that cannot finish is retried every 30 seconds, not every second.
 - `maxx-app`, the repository Maxx started in, is merged into this one. Its commits were already in
   this history; its simulator hosting setup is kept as `deploy/render.simulator.yaml`.
 

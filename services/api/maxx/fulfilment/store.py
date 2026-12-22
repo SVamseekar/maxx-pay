@@ -9,7 +9,7 @@ import uuid
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from maxx import schema, secrets, storage
@@ -219,6 +219,58 @@ def orders_in(statuses: list[str]) -> list[dict]:
             dict(r._mapping)
             for r in db.execute(select(schema.orders).where(schema.orders.c.status.in_(statuses)))
         ]
+
+
+def orders_to_advance(
+    now: int, tracking_poll: int, retry_reasons: set[str], retry_after: int
+) -> list[dict]:
+    """Shipped orders, and delivered ones that still need a tracking check or a payout.
+
+    The worker asks every few seconds, so finished orders must stay in the database: reading them
+    all each time is what used up a hosted database's monthly traffic. The caller re-checks each
+    order; this only leaves out those with nothing to do."""
+    o, p = schema.orders.c, schema.payouts.c
+    refused_for_now = and_(p.failure_reason.in_(retry_reasons), p.paypal_batch_id.is_(None))
+    actionable = or_(
+        and_(p.status == "PENDING", ~refused_for_now),
+        and_(
+            p.status.in_(["PENDING", "FAILED"]),
+            refused_for_now,
+            p.updated_at <= now - retry_after,
+        ),
+    )
+    nothing_to_pay = exists().where(p.order_id == o.id, ~actionable)
+    tracking_due = and_(
+        func.coalesce(o.tracker_id, "") != "",
+        o.tracking_status != "delivered",
+        func.coalesce(o.tracking_checked_at, 0) < now - tracking_poll,
+    )
+    query = select(schema.orders).where(
+        or_(
+            o.status == "SHIPPED",
+            and_(o.status == "DELIVERED", or_(tracking_due, ~nothing_to_pay)),
+        )
+    )
+    with _engine().connect() as db:
+        return [dict(r._mapping) for r in db.execute(query)]
+
+
+def expired_addresses(cutoff: int) -> list[str]:
+    """Finished orders whose delivery address has been kept long enough."""
+    o = schema.orders.c
+    closed = func.coalesce(
+        func.nullif(o.closed_at, 0), func.nullif(o.delivered_at, 0), o.updated_at
+    )
+    with _engine().connect() as db:
+        return list(
+            db.execute(
+                select(o.id).where(
+                    o.status.in_(["DELIVERED", "CANCELLED", "REFUNDED"]),
+                    func.coalesce(o.address_blob, "") != "",
+                    closed < cutoff,
+                )
+            ).scalars()
+        )
 
 
 # ---- cases -------------------------------------------------------------------------------------
