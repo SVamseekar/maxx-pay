@@ -5,6 +5,7 @@ The object is reached only through the web Worker's binding; nothing here has a 
 """
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -232,9 +233,28 @@ class Api(DurableObject):
 
     async def fetch(self, request):
         maxx = self.load()
+        if urlsplit(request.url).path == "/import":
+            return await self.receive(request)
         if not self.due or self.due > time.time() + QUIET_SECONDS:
             await self.wake_in(0.2)
         return await asgi.fetch(maxx.serve, request, self.env)
+
+    async def receive(self, request):
+        """Takes data from maxx.transfer, only while the Worker has an IMPORT_TOKEN secret."""
+        from maxx import storage, transfer
+
+        engine, token = storage.get_store().engine, os.environ.get("IMPORT_TOKEN", "")
+        try:
+            sent = request.headers.get("x-import-token") or ""
+            if len(token) < 32 or not hmac.compare_digest(sent.encode(), token.encode()):
+                raise PermissionError
+            return Response.json(
+                transfer.receive(engine, token, sent, json.loads(await request.text()))
+            )
+        except PermissionError:
+            return Response("Not found", status=404)
+        except (KeyError, ValueError) as exc:
+            return Response(str(exc), status=409)
 
     async def alarm(self, _info=None):
         """One pass of the background worker. Each pass is an event of its own, so it has its own
@@ -253,5 +273,11 @@ class Api(DurableObject):
 
 
 class Default(WorkerEntrypoint):
-    async def fetch(self, _request):
+    """The Worker's own address, which is off except while data is being moved in."""
+
+    async def fetch(self, request):
+        if "IMPORT_TOKEN" in js.Object.keys(import_from_javascript("cloudflare:workers").env) and (
+            urlsplit(request.url).path == "/import"
+        ):
+            return await self.env.API.getByName(NAME).fetch(request)
         return Response("Not found", status=404)
