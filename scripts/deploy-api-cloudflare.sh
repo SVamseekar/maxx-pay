@@ -10,6 +10,7 @@ trap 'rm -rf "$work"' EXIT
 git -C "$repo" archive HEAD services/api evals/fixtures.json | tar -x -C "$work"
 "$repo/scripts/assemble-api-worker.sh" "$work" "$work/build"
 cd "$work/build"
+ln -s "$repo/node_modules" node_modules  # pywrangler looks for wrangler here
 export PATH="$repo/node_modules/.bin:$PATH" WRANGLER_SEND_METRICS=false
 case "$mode" in
   build) uv run pywrangler deploy --dry-run ;;
