@@ -1,9 +1,11 @@
 /**
  * The browser's address as the platform proxy saw it. That proxy appends the address it observed
  * last in x-forwarded-for; anything to its left was written by the browser, so only the last entry
- * is trusted.
+ * is trusted. On Cloudflare the address is CF-Connecting-IP, which Cloudflare always sets itself; on
+ * any other host a browser could send that header, so it is read only when WEB_HOST says so.
  */
-export function clientAddress(headers: Headers): string | undefined {
+export function clientAddress(headers: Headers, host = process.env.WEB_HOST): string | undefined {
+  if (host === "cloudflare") return headers.get("cf-connecting-ip")?.trim() || undefined;
   const forwarded = headers.get("x-forwarded-for")?.split(",").pop()?.trim();
   return forwarded || headers.get("x-real-ip")?.trim() || undefined;
 }

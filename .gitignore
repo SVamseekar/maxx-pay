@@ -4,6 +4,9 @@
 node_modules/
 .next/
 .next-ui-review/
+.open-next/
+.wrangler/
+.dev.vars
 .venv/
 __pycache__/
 *.py[cod]

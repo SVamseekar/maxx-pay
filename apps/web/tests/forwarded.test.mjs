@@ -18,3 +18,10 @@ test("with the shared secret the web names the browser for the API", () => {
   assert.deepEqual(addressHeaders(browser, undefined), { "x-forwarded-for": "203.0.113.9" });
   assert.deepEqual(addressHeaders(new Headers(), "s".repeat(40)), {});
 });
+
+test("cf-connecting-ip is trusted on Cloudflare only", () => {
+  const browser = new Headers({ "x-forwarded-for": "6.6.6.6, 203.0.113.9", "cf-connecting-ip": "198.51.100.7" });
+  assert.equal(clientAddress(browser, "cloudflare"), "198.51.100.7");
+  assert.equal(clientAddress(browser, undefined), "203.0.113.9");
+  assert.equal(clientAddress(new Headers({ "x-forwarded-for": "6.6.6.6" }), "cloudflare"), undefined);
+});

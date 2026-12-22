@@ -1,0 +1,22 @@
+{
+  // The web app on Cloudflare Workers. PROXY_CLIENT_IP_SECRET is a Worker secret, never listed here.
+  // Deploy with scripts/deploy-web-cloudflare.sh, which builds from a clean export of HEAD.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "maxx",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "maxx" }],
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "API_BASE_URL": "https://maxx-pay-api.onrender.com",
+    "PUBLIC_BASE_URL": "https://maxx.msvai.space",
+    "PAYPAL_MODE": "sandbox",
+    // Take the visitor's address from CF-Connecting-IP, which Cloudflare sets itself.
+    "WEB_HOST": "cloudflare"
+  }
+}
