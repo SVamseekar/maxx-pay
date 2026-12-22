@@ -8,6 +8,8 @@ named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-
 
 ### Added
 
+- The web app builds for Cloudflare Workers and is set up for https://maxx.msvai.space. Next.js is
+  now 16.5.3, which the adapter needs.
 - `maxx-app`, the repository Maxx started in, is merged into this one. Its commits were already in
   this history; its simulator hosting setup is kept as `deploy/render.simulator.yaml`.
 

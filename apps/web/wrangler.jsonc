@@ -10,7 +10,8 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "maxx" }],
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true },
-  "workers_dev": true,
+  "routes": [{ "pattern": "maxx.msvai.space", "custom_domain": true }],
+  "workers_dev": false,
   "preview_urls": false,
   "vars": {
     "API_BASE_URL": "https://maxx-pay-api.onrender.com",

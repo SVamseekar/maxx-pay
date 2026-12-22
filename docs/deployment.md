@@ -75,6 +75,26 @@ On Vercel set `API_BASE_URL` (the Render URL), `PUBLIC_BASE_URL`, `PAYPAL_MODE` 
    test buyer, and confirm the room streams rounds, the hold is captured, and after delivery the
    payout reaches SUCCESS (see [verification](verification.md)).
 
+## Web on Cloudflare Workers
+
+The web app also builds for Cloudflare Workers with the OpenNext adapter, at
+https://maxx.msvai.space. The API stays on Render and the database on Neon.
+
+- Settings: [`apps/web/wrangler.jsonc`](../apps/web/wrangler.jsonc). Deploy the committed code with
+  `scripts/deploy-web-cloudflare.sh`; `scripts/deploy-web-cloudflare.sh build` stops before upload.
+  It builds from a clean export because the build bundles any `.env` file it finds.
+- Set the shared secret once: `npx wrangler secret put PROXY_CLIENT_IP_SECRET --name maxx`, with the
+  same value as on Render. Without it every visitor shares one allowance.
+- On Render set `PUBLIC_BASE_URL=https://maxx.msvai.space`, and list the previous address in
+  `EXTRA_ALLOWED_ORIGINS` while it is still in use. Until then the API refuses sign-in and joins
+  from the new address. Passkeys belong to one domain, so people must register them again; any
+  social sign-in provider needs the new callback address too.
+- Cloudflare's free plan allows 10 ms of CPU per request. On 22 December 2026 pages used more than
+  that (median 23 ms in 18 logged requests) and all 240 test requests still succeeded. If Error 1102
+  appears, the Workers Paid plan removes the limit.
+- The adapter's support for `proxy.ts` is experimental: re-check sign-in redirects and the
+  Content-Security-Policy after upgrading it.
+
 ## Two hosted setups, one codebase
 
 The first version of Maxx lived in a separate repository, `maxx-app`. Its whole history is part of
