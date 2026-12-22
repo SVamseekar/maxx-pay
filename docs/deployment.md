@@ -1,14 +1,14 @@
 # Deployment
 
 The public demo at **https://pay.souravamseekar.com** runs entirely on free plans, as its own
-stack (Vercel project `maxx-pay`, Render service `maxx-pay-api` in its own workspace, Neon project
-`maxx-pay`), separate from the Nebius × NVIDIA entry's demo:
+stack (Vercel project `maxx-pay`, Render service `maxx-pay-api` in its own workspace, Supabase
+project `maxx-pay`), separate from the Nebius × NVIDIA entry's demo:
 
 | Part | Where | Notes |
 |---|---|---|
 | Web (Next.js) | Vercel, Hobby plan | Server-side proxy to the API; the browser never talks to the API directly and never sees a provider key. |
 | API (FastAPI) | Render, free plan, Docker (`deploy/Dockerfile.api`) | One service, one worker, no disk. Settings in [`render.yaml`](../render.yaml). |
-| Database | Neon Postgres, free plan | The single `DATABASE_URL`; the API migrates it with Alembic before it accepts traffic. |
+| Database | Supabase Postgres, free plan, Oregon | The single `DATABASE_URL`; the API migrates it with Alembic before it accepts traffic. |
 | AI | Nebius Token Factory | Nemotron 3.5 Super VL, Nemotron 3.5 Lightning, Nemotron 3 Super, Nemotron 3 Ultra, Qwen3 embeddings. |
 | Web search | Tavily | Search and Extract, called from the API only. |
 | Email | Brevo SMTP relay on port 2525 | Render's free plan blocks outbound ports 25, 465 and 587. |
@@ -31,7 +31,7 @@ All durable state lives in Postgres through one `DATABASE_URL`: Blocs, members, 
 journal, the money ledger, the six-hour price cache, demand signals and model-call metadata (model
 id, tokens, latency, cost; never prompts, images or keys). Screenshots are processed in memory and
 discarded. Run exactly one API worker (`WEB_CONCURRENCY=1`): rate limits and the job runner are
-in-process. Back up the database with Neon's point-in-time restore or `pg_dump`, and test a restore
+in-process. The Supabase free plan keeps no backups: back up with `pg_dump`, and test a restore
 before relying on it.
 
 ## Production settings
@@ -63,8 +63,7 @@ On Vercel set `API_BASE_URL` (the Render URL), `PUBLIC_BASE_URL`, `PAYPAL_MODE` 
 
 ## Deploying
 
-1. Create a Neon project and copy its connection string as
-   `postgresql+psycopg://…?sslmode=require`.
+1. Create the database as described in [Database on Supabase](#database-on-supabase).
 2. Create the Render service from `render.yaml` (or with the same settings) and fill the
    `sync: false` values. Automatic deploys are off: deploy a commit on purpose. Render's 750 free
    hours a month are shared by every free service in a workspace, and running out suspends all of
@@ -75,10 +74,36 @@ On Vercel set `API_BASE_URL` (the Render URL), `PUBLIC_BASE_URL`, `PAYPAL_MODE` 
    test buyer, and confirm the room streams rounds, the hold is captured, and after delivery the
    payout reaches SUCCESS (see [verification](verification.md)).
 
+## Database on Supabase
+
+Maxx uses Supabase as plain Postgres, in place of Neon: no Supabase client, no Supabase sign-in.
+
+1. Create the project `maxx-pay` in **West US (Oregon)**, `us-west-2`, next to the Render service.
+   Turn the **Data API off**: it would otherwise offer every table in `public` over the web to
+   anyone with the project's public key.
+2. Under **Connect**, copy the **Session pooler** string (port 5432). The direct address is
+   IPv6-only on the free plan, and transaction mode (port 6543) breaks prepared statements. Write it
+   as `postgresql+psycopg://…:5432/postgres?sslmode=require`.
+3. To bring the old data, stop the API, then:
+
+   ```bash
+   cd services/api
+   DATABASE_URL="$TARGET_DATABASE_URL" uv run --locked alembic upgrade head
+   uv run --locked python -m maxx.copy_database   # reads SOURCE_ and TARGET_DATABASE_URL
+   ```
+
+   The old database is only read. Every table is compared after the copy, and nothing is kept
+   unless all of them match. To start empty instead, skip this step: the API creates the tables.
+4. On Render set `DATABASE_URL`, `DB_POOL_SIZE=6` and `DB_MAX_OVERFLOW=4`, then deploy.
+
+Free plan limits: 500 MB of data and 5 GB of traffic a month. Supabase pauses a project after about
+a week of low activity and emails a week before. A paused project is restored from the dashboard,
+for up to a year; until then the API cannot start.
+
 ## Web on Cloudflare Workers
 
 The web app also builds for Cloudflare Workers with the OpenNext adapter, at
-https://maxx.msvai.space. The API stays on Render and the database on Neon.
+https://maxx.msvai.space. The API stays on Render and the database on Supabase.
 
 - Settings: [`apps/web/wrangler.jsonc`](../apps/web/wrangler.jsonc). Deploy the committed code with
   `scripts/deploy-web-cloudflare.sh`; `scripts/deploy-web-cloudflare.sh build` stops before upload.
