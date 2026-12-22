@@ -206,6 +206,12 @@ class Maxx:
         if scope["type"] != "lifespan":
             await self.app(scope, receive, send)
 
+    def with_host(self, scope: dict, url: str) -> dict:
+        """A call through a binding has no Host header, which ALLOWED_HOSTS is checked against."""
+        if scope["type"] != "http" or any(name == b"host" for name, _ in scope["headers"]):
+            return scope
+        return {**scope, "headers": [*scope["headers"], (b"host", urlsplit(url).netloc.encode())]}
+
     def save_attempts(self) -> None:
         attempts = list(self.limits.export().items())
         self.run("DELETE FROM worker_state WHERE key LIKE 'attempts%'", ())
@@ -237,7 +243,11 @@ class Api(DurableObject):
             return await self.receive(request)
         if not self.due or self.due > time.time() + QUIET_SECONDS:
             await self.wake_in(0.2)
-        return await asgi.fetch(maxx.serve, request, self.env)
+
+        async def app(scope, receive, send):
+            await maxx.serve(maxx.with_host(scope, request.url), receive, send)
+
+        return await asgi.fetch(app, request, self.env)
 
     async def receive(self, request):
         """Takes data from maxx.transfer, only while the Worker has an IMPORT_TOKEN secret."""
