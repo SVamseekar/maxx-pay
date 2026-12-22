@@ -314,3 +314,10 @@ def test_closing_a_seller_account_removes_its_identity_and_tax_details(runtime, 
     closed = sellers.by_code(code)
     assert closed["status"] == "CLOSED" and closed["identity_name"] == ""
     assert closed["tax_id_enc"] is None and closed["identity_session"] is None
+
+
+def test_a_flag_without_the_list_counts_as_not_loaded():
+    assert sanctions.loaded() and sanctions.age_seconds() is not None
+    with storage.get_store().engine.begin() as db:
+        db.execute(schema.sanctions_lists.delete())
+    assert not sanctions.loaded() and sanctions.age_seconds() is None

@@ -153,7 +153,11 @@ def similarity(query: str, entry: str) -> float:
 
 
 def loaded() -> bool:
-    return audit.flag(VERSION_FLAG) is not None
+    if audit.flag(VERSION_FLAG) is None:
+        return False
+    # The flag can arrive with moved data that leaves the list itself to be downloaded again.
+    with storage.get_store().engine.connect() as db:
+        return db.execute(select(schema.sanctions_lists.c.id)).first() is not None
 
 
 def screen(names: list[str]) -> list[Hit]:
@@ -275,7 +279,7 @@ async def refresh() -> int:
 
 def age_seconds() -> float | None:
     value = audit.flag(VERSION_FLAG)
-    if not value:
+    if not value or not loaded():
         return None
     return time.time() - int(value.split(":")[0])
 
