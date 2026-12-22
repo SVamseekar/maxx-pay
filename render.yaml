@@ -1,5 +1,5 @@
 # The API on Render's free plan. The web app runs on Vercel and calls it at API_BASE_URL.
-# Durable state uses external Postgres (Supabase); no application disk is required.
+# Durable state uses external Postgres (Aiven); no application disk is required.
 # A free instance stops after 15 idle minutes; pages wake it and show a banner while it starts.
 services:
   - type: web
@@ -65,7 +65,7 @@ services:
         value: "true"
       - key: BLOC_OPEN_SECONDS
         value: "3600"
-      # Supabase's free session pooler allows about 15 connections in all.
+      # Aiven's free plan allows 20 connections and keeps 6 for itself.
       - key: DB_POOL_SIZE
         value: "6"
       - key: DB_MAX_OVERFLOW

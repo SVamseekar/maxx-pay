@@ -9,7 +9,7 @@ named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-
 ### Added
 
 - `maxx.copy_database` copies every table to another Postgres and compares each one. The hosted
-  database setup is now Supabase in place of Neon, with a connection pool that fits its free plan.
+  database setup is now Aiven in place of Neon, with a connection pool that fits its free plan.
 - The web app builds for Cloudflare Workers and is set up for https://maxx.msvai.space. Next.js is
   now 16.5.3, which the adapter needs.
 - `maxx-app`, the repository Maxx started in, is merged into this one. Its commits were already in
