@@ -10,24 +10,9 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from webauthn import (
-    generate_authentication_options,
-    generate_registration_options,
-    options_to_json,
-    verify_authentication_response,
-    verify_registration_response,
-)
-from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
-from webauthn.helpers.exceptions import InvalidAuthenticationResponse, InvalidRegistrationResponse
-from webauthn.helpers.structs import (
-    AuthenticatorSelectionCriteria,
-    PublicKeyCredentialDescriptor,
-    ResidentKeyRequirement,
-    UserVerificationRequirement,
-)
 
 from maxx import secrets as vault
-from maxx.auth import events, mail, mfa, ratelimit, store
+from maxx.auth import events, mail, mfa, passkeys, ratelimit, store
 from maxx.auth.deps import (
     CurrentUser,
     FreshUser,
@@ -87,15 +72,15 @@ def relying_party() -> tuple[str, str]:
     ), f"{parts.scheme}://{parts.netloc}"
 
 
-def _descriptors(user_id: str) -> list[PublicKeyCredentialDescriptor]:
+def _descriptors(user_id: str) -> list[passkeys.PublicKeyCredentialDescriptor]:
     return [
-        PublicKeyCredentialDescriptor(id=base64url_to_bytes(p.id))
+        passkeys.PublicKeyCredentialDescriptor(id=passkeys.base64url_to_bytes(p.id))
         for p in store.list_passkeys(user_id)
     ]
 
 
 def _options_payload(options, challenge_id: str) -> dict:
-    return {"options": json.loads(options_to_json(options)), "challenge_id": challenge_id}
+    return {"options": json.loads(passkeys.options_to_json(options)), "challenge_id": challenge_id}
 
 
 # --- re-authentication ---
@@ -127,13 +112,13 @@ def reauth_passkey_options(user: CurrentUser) -> dict:
     if not store.list_passkeys(user.id):
         raise HTTPException(409, "No passkey is set up on this account.")
     rp_id, _ = relying_party()
-    options = generate_authentication_options(
+    options = passkeys.generate_authentication_options(
         rp_id=rp_id,
         allow_credentials=_descriptors(user.id),
-        user_verification=UserVerificationRequirement.REQUIRED,
+        user_verification=passkeys.UserVerificationRequirement.REQUIRED,
     )
     challenge_id = store.put_challenge(
-        "reauth", user.id, bytes_to_base64url(options.challenge), CHALLENGE_TTL
+        "reauth", user.id, passkeys.bytes_to_base64url(options.challenge), CHALLENGE_TTL
     )
     return _options_payload(options, challenge_id)
 
@@ -247,20 +232,20 @@ async def recovery_regenerate(body: Code, request: Request, user: FreshUser) -> 
 def passkey_register_options(user: FreshUser) -> dict:
     ratelimit.hit(f"pk-reg:{user.id}", 20, 3600)
     rp_id, _ = relying_party()
-    options = generate_registration_options(
+    options = passkeys.generate_registration_options(
         rp_id=rp_id,
         rp_name=settings.webauthn_rp_name,
         user_id=user.id.encode(),
         user_name=user.email,
         user_display_name=user.display_name,
         exclude_credentials=_descriptors(user.id),
-        authenticator_selection=AuthenticatorSelectionCriteria(
-            resident_key=ResidentKeyRequirement.REQUIRED,
-            user_verification=UserVerificationRequirement.REQUIRED,
+        authenticator_selection=passkeys.AuthenticatorSelectionCriteria(
+            resident_key=passkeys.ResidentKeyRequirement.REQUIRED,
+            user_verification=passkeys.UserVerificationRequirement.REQUIRED,
         ),
     )
     challenge_id = store.put_challenge(
-        "register", user.id, bytes_to_base64url(options.challenge), CHALLENGE_TTL
+        "register", user.id, passkeys.bytes_to_base64url(options.challenge), CHALLENGE_TTL
     )
     return _options_payload(options, challenge_id)
 
@@ -275,14 +260,14 @@ async def passkey_register_verify(
         raise HTTPException(400, "That passkey request expired. Try again.")
     rp_id, origin = relying_party()
     try:
-        verified = verify_registration_response(
+        verified = passkeys.verify_registration_response(
             credential=body.credential,
-            expected_challenge=base64url_to_bytes(row.challenge),
+            expected_challenge=passkeys.base64url_to_bytes(row.challenge),
             expected_rp_id=rp_id,
             expected_origin=origin,
             require_user_verification=True,
         )
-    except (InvalidRegistrationResponse, ValueError, KeyError, TypeError):
+    except (passkeys.InvalidRegistrationResponse, ValueError, KeyError, TypeError):
         raise HTTPException(400, "That passkey could not be verified. Try again.") from None
     transports = ",".join(
         t
@@ -292,9 +277,9 @@ async def passkey_register_verify(
     name = " ".join(body.name.split()) or "Passkey"
     try:
         store.add_passkey(
-            bytes_to_base64url(verified.credential_id),
+            passkeys.bytes_to_base64url(verified.credential_id),
             user.id,
-            bytes_to_base64url(verified.credential_public_key),
+            passkeys.bytes_to_base64url(verified.credential_public_key),
             verified.sign_count,
             name,
             transports,
@@ -313,11 +298,11 @@ def passkey_login_options(request: Request) -> dict:
     """Usernameless: the browser offers whichever passkeys it holds for this site."""
     ratelimit.hit(f"pk-login-options:{client_ip(request)}", 60, 900)
     rp_id, _ = relying_party()
-    options = generate_authentication_options(
-        rp_id=rp_id, user_verification=UserVerificationRequirement.REQUIRED
+    options = passkeys.generate_authentication_options(
+        rp_id=rp_id, user_verification=passkeys.UserVerificationRequirement.REQUIRED
     )
     challenge_id = store.put_challenge(
-        "login", None, bytes_to_base64url(options.challenge), CHALLENGE_TTL
+        "login", None, passkeys.bytes_to_base64url(options.challenge), CHALLENGE_TTL
     )
     return _options_payload(options, challenge_id)
 
@@ -337,16 +322,16 @@ def _verify_assertion(
         return None
     rp_id, origin = relying_party()
     try:
-        verified = verify_authentication_response(
+        verified = passkeys.verify_authentication_response(
             credential=credential,
-            expected_challenge=base64url_to_bytes(row.challenge),
+            expected_challenge=passkeys.base64url_to_bytes(row.challenge),
             expected_rp_id=rp_id,
             expected_origin=origin,
-            credential_public_key=base64url_to_bytes(passkey.public_key),
+            credential_public_key=passkeys.base64url_to_bytes(passkey.public_key),
             credential_current_sign_count=passkey.sign_count,
             require_user_verification=True,
         )
-    except (InvalidAuthenticationResponse, ValueError, KeyError, TypeError):
+    except (passkeys.InvalidAuthenticationResponse, ValueError, KeyError, TypeError):
         return None
     store.passkey_used(passkey.id, verified.new_sign_count, bool(verified.credential_backed_up))
     return passkey

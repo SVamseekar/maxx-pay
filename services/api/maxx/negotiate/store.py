@@ -331,17 +331,12 @@ class BlocStore:
         return None
 
     def cache_put(self, key, document, now=None):
-        # PostgreSQL upsert, SQLite supported only by isolated tests.
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
-        insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
         row = {
             "product_key": key,
             "expires_at": (int(time.time()) if now is None else now) + 21600,
             "document": json.dumps(document),
         }
-        stmt = insert(schema.cache).values(**row)
+        stmt = schema.upsert(self.engine)(schema.cache).values(**row)
         with self.engine.begin() as db:
             db.execute(stmt.on_conflict_do_update(index_elements=["product_key"], set_=row))
 

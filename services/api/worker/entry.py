@@ -25,7 +25,6 @@ import js
 import PIL.Image  # noqa: F401
 import pydantic_settings  # noqa: F401
 import pyodide_js
-import sqlalchemy.dialects.postgresql  # noqa: F401
 import sqlalchemy.dialects.sqlite  # noqa: F401
 from pyodide.ffi import JsException, jsnull, to_js
 from workers import DurableObject, Response, WorkerEntrypoint, asgi, import_from_javascript

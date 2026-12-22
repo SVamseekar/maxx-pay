@@ -244,12 +244,8 @@ def _hold(request_id, role, limits, amount, now) -> Hold:
 
 
 def _insert_ignore(db, scope, period):
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
-    insert = sqlite_insert if db.dialect.name == "sqlite" else pg_insert
     db.execute(
-        insert(schema.ai_budget)
+        schema.upsert(db)(schema.ai_budget)
         .values(scope=scope, period=period, spent_micros=0, reserved_micros=0)
         .on_conflict_do_nothing()
     )

@@ -15,6 +15,18 @@ from sqlalchemy import (
 )
 
 metadata = MetaData()
+
+
+def upsert(db):
+    """The `insert` that knows ON CONFLICT, for the database behind an engine or connection. Only
+    the one in use is loaded: a Durable Object has no memory to spare for the Postgres one."""
+    if db.dialect.name == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        from sqlalchemy.dialects.postgresql import insert
+    return insert
+
+
 blocs = Table(
     "bloc_documents",
     metadata,

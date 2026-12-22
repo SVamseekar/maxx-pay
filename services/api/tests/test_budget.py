@@ -185,6 +185,11 @@ def race(cap_usd, amount_usd, now=DAY):
     return results
 
 
+@pytest.mark.skipif(
+    os.environ.get("MAXX_TEST_DATABASE") == "durable",
+    reason="races two threads; a Durable Object has one, and no transaction awaits "
+    "(test_durable_sqlite.py checks that)",
+)
 def test_two_concurrent_requests_near_the_cap_cannot_both_pass(monkeypatch):
     monkeypatch.setattr(settings, "ai_daily_budget_usd", "0.10")
     assert sorted(race("0.10", "0.06")) == ["ok", "refused"]
