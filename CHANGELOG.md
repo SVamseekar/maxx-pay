@@ -4,6 +4,11 @@ What changed in Maxx and when, newest first. Each chapter links to its commits; 
 its original date. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Chapters are
 named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-submission`.
 
+## 23 December 2026: one address
+
+- https://maxx.msvai.space is now the only hosted copy of Maxx. The two older demos on Vercel are
+  offline, and the links to them are gone from the documentation.
+
 ## 22 December 2026: one repository, hosted on Cloudflare
 
 ### Added
@@ -48,7 +53,7 @@ named by date and purpose; the PayPal AI Hackathon submission is tagged `paypal-
 - For a buyer who was not served: their reason, the prices that cleared, and an optional new Bloc
   for the same product at a limit they choose
   ([`fcf7b27`](https://github.com/SVamseekar/maxx-pay/commit/fcf7b27)).
-- A separate hosted demo at https://pay.souravamseekar.com on its own servers and database, and a
+- A separate hosted demo (retired in December 2026) on its own servers and database, and a
   live end-to-end run recorded with PayPal ids
   ([`eb9e579`](https://github.com/SVamseekar/maxx-pay/commit/eb9e579)).
 - **Everyday groups** on Blocs and the demo lab: ten made-up everyday products (skillet, air

@@ -14,7 +14,7 @@ at the end. Fixture and replay results are kept apart from live results.
 
 ## Live on the hosted demo with real PayPal sandbox: 8 November 2026
 
-On https://pay.souravamseekar.com (Vercel web, Render API, Neon database, all free plans), a
+On the PayPal entry's hosted demo, retired in December 2026 (Vercel web, Render API, Neon database, all free plans), a
 headless Chrome took the judge path: judge entry with the access code, **Try successful deal**,
 **Join with a PayPal hold** in PayPal's own sandbox popup with a US test buyer, **Close Bloc &
 negotiate** with live Nemotron agents, a delivery address, and the simulated seller shipping with
@@ -59,7 +59,7 @@ Two bugs found by the run and fixed, each with a test:
 
 ## Live on the Nebius entry's hosted demo: 30 October 2026
 
-On https://maxx.souravamseekar.com (the Nebius × NVIDIA entry, PayPal simulator), through the same path a judge takes (judge entry, a private
+On the Nebius × NVIDIA entry's hosted demo, retired in December 2026 (PayPal simulator), through the same path a judge takes (judge entry, a private
 copy of the successful-deal scenario, a $170 simulated PayPal hold, **Close Bloc & negotiate**,
 rounds streamed through the web app):
 

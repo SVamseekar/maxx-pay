@@ -1,12 +1,10 @@
 # Deployment
 
-**https://maxx.msvai.space** runs entirely on
-Cloudflare's free plan: see [Everything on Cloudflare](#everything-on-cloudflare). The PayPal
-hackathon entry keeps the older stack described first.
+**https://maxx.msvai.space** is the only hosted copy of Maxx. It runs entirely on Cloudflare's free
+plan: see [Everything on Cloudflare](#everything-on-cloudflare).
 
-The PayPal entry's demo at **https://pay.souravamseekar.com** runs entirely on free plans, as its own
-stack (Vercel project `maxx-pay`, Render service `maxx-pay-api` in its own workspace, Neon
-project `maxx-pay`), separate from the Nebius × NVIDIA entry's demo:
+The sections before that one describe another way to host the same code, on Vercel, Render and
+Postgres. The PayPal hackathon entry's demo used it until 23 December 2026, when it was retired:
 
 | Part | Where | Notes |
 |---|---|---|
@@ -168,20 +166,18 @@ hash. It refuses to write over existing accounts, and only reads the source.
    [`transfer.py`](../services/api/maxx/transfer.py).
 4. Delete the secret and deploy normally, which removes the address.
 
-## Hosted setups, one codebase
+## One codebase
 
 The first version of Maxx lived in a separate repository, `maxx-app`. Its whole history is part of
-this repository (up to `89495fe`), and every setup now builds from the same code:
+this repository (up to `89495fe`). The same code runs in these setups:
 
 | Setup | Settings | Money | Seller tour |
 |---|---|---|---|
-| https://pay.souravamseekar.com | [`render.yaml`](../render.yaml) | PayPal sandbox | Off |
 | https://maxx.msvai.space | the two `wrangler.jsonc` files | Labelled simulator | On |
-| https://maxx.souravamseekar.com (older copy) | [`deploy/render.simulator.yaml`](../deploy/render.simulator.yaml) | Labelled simulator (`PAYPAL_MODE=simulator`) | On (`DEMO_TOOLS=true`) |
+| Vercel and Render, PayPal sandbox (not hosted now) | [`render.yaml`](../render.yaml) | PayPal sandbox | Off |
+| Vercel and Render, simulator (not hosted now) | [`deploy/render.simulator.yaml`](../deploy/render.simulator.yaml) | Labelled simulator (`PAYPAL_MODE=simulator`) | On (`DEMO_TOOLS=true`) |
 
-Each keeps its own database. `PAYPAL_MODE` must be the same for the web app and the API of a setup.
-The older copy still runs the last `maxx-app` version; its data was copied to maxx.msvai.space on
-22 December 2026.
+`PAYPAL_MODE` must be the same for the web app and the API of a setup.
 
 ## Docker
 

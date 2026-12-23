@@ -1,6 +1,6 @@
 # The simulator setup of the hosted API: labelled demo money and the seller tour, no PayPal account.
-# It came from the maxx-app repository, now merged into this one, and serves
-# https://maxx.souravamseekar.com. The PayPal sandbox setup is ../render.yaml.
+# It came from the maxx-app repository, now merged into this one, and is
+# not hosted now. The PayPal sandbox setup is ../render.yaml.
 # The API on Render's free plan. The web app runs on Vercel and calls it at API_BASE_URL.
 # Durable state uses external Postgres (Neon); no application disk is required.
 # A free instance stops after 15 idle minutes; pages wake it and show a banner while it starts.

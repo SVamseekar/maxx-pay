@@ -9,10 +9,9 @@ when the parcel arrives.
 **Live demo:** https://maxx.msvai.space (simulated payments) · **Demo video (3 min):**
 https://youtu.be/XfvxrhKwsSg · MIT licensed
 
-**PayPal sandbox demo (judges):** https://pay.souravamseekar.com, starting at
-[`/judge`](https://pay.souravamseekar.com/judge). Its free database used up its monthly traffic
-allowance on 9 December 2026, so its API is down until the allowance resets on 1 January 2027.
-Until then, the video and [`docs/verification.md`](docs/verification.md) show the PayPal flow.
+**Judges:** start at [`/judge`](https://maxx.msvai.space/judge). Payments on the live demo are a
+labelled simulator. The PayPal sandbox runs were made on an earlier hosted demo, now retired; their
+PayPal ids are in [`docs/verification.md`](docs/verification.md), and the video shows the flow.
 
 Built for the **PayPal AI Hackathon**. Money moves through the **PayPal sandbox** (Orders,
 Payments, Payouts, Webhooks, JavaScript SDK v6); the agents run on **NVIDIA Nemotron** models on
@@ -21,31 +20,32 @@ Payments, Payouts, Webhooks, JavaScript SDK v6); the agents run on **NVIDIA Nemo
 
 ## Try it (judges)
 
-1. Open [`/judge`](https://pay.souravamseekar.com/judge) first. The free API sleeps when idle;
-   the first visit takes about a minute while a banner shows it waking.
+1. Open [`/judge`](https://maxx.msvai.space/judge) first. The app sleeps when idle, so the first
+   visit takes a few seconds longer.
 2. Enter the judge access code from the submission notes. You get your own guest account at once:
    no email, no password.
 3. **Try successful deal** opens your private copy of a Bloc with 600 simulated buyers and eight
-   seller agents. Set your maximum and **Join with a PayPal hold**: PayPal's real sandbox opens, and
-   you approve the hold with a PayPal sandbox test buyer account. No real money moves.
+   seller agents. Set your maximum and **Join with a PayPal hold**. The hold is simulated and
+   labelled so. No real money moves.
 4. **Close Bloc & negotiate** and watch the rounds stream in: Nemotron 3 Ultra negotiates for the
    group, Nemotron 3 Super runs each seller agent, and a deterministic engine sets every price.
    Your hold is captured at your allocated price and the rest released; **How this run was
    decided** shows who was served and why the others were not.
 5. Add a delivery address under **Orders**. The simulated seller ships with simulated tracking,
-   and on delivery the seller is paid through a real PayPal sandbox payout. **Group books** shows
+   and on delivery the seller is paid through a simulated payout. **Group books** shows
    the capture, Maxx's fee, PayPal's own fees and the payout.
 6. **Scan**: the **Live example** runs the full pipeline (vision, web search, verdict), and
    **Let the agent buy it** shows the guarded checkout.
 7. **Under the hood** lists every model call with its model id, latency and cost.
 
-Your hold, capture and the payout are real PayPal sandbox transactions. The other 600 buyers and
-the eight sellers are simulated, labelled everywhere, and place no holds.
+The 600 other buyers, the eight sellers and all payments here are simulated and labelled. To place
+real PayPal sandbox holds, run Maxx with `PAYPAL_MODE=sandbox` and your own sandbox app: see
+[deployment](docs/deployment.md#production-settings).
 
 ## A real group in the PayPal sandbox (11–12 November 2026)
 
 To show the group mechanism working in PayPal itself, not only for one buyer, we filled the
-shared "successful deal" Bloc on the live site with real PayPal sandbox holds and ran it once:
+shared "successful deal" Bloc on the hosted demo of the time with real PayPal sandbox holds and ran it once:
 
 | | |
 |---|---|
@@ -140,7 +140,7 @@ A live scan also searches the web with Tavily; code, not the model, decides whic
 - **App:** Next.js 16.3, React 19.3, TypeScript 5.9, Tailwind 4.3; Python 3.12, FastAPI 0.142,
   Pydantic 2.13, SQLAlchemy 2.0, Alembic; Postgres 17.
 - **Hosting:** free plans only. https://maxx.msvai.space runs on Cloudflare Workers and Durable
-  Objects; the PayPal entry's demo on Vercel, Render and Neon. Email through Brevo.
+  Objects. Email through Brevo.
 
 ## What's in it
 
